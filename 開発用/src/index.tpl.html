@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReflowBook</title>
+<style>
+{{app.css}}
+</style>
+</head>
+<body>
+<header class="topbar">
+<h1>ReflowBook</h1>
+<nav class="steps" id="steps" aria-label="作業の段階"><button id="step-open" type="button"><span class="step-no">1</span><span class="step-name">読み込み</span></button><button id="step-edit" type="button"><span class="step-no">2</span><span class="step-name">編集</span></button><button id="btn-preview" type="button"><span class="step-no">3</span><span class="step-name">プレビュー</span></button></nav>
+<input id="doc-title" type="text" aria-label="教材の題名" data-edit hidden>
+<span class="spacer"></span>
+<button id="btn-undo" type="button" class="edit-only" data-edit hidden>元に戻す</button>
+<button id="btn-redo" type="button" class="edit-only" data-edit hidden>やり直す</button>
+<button id="btn-words" type="button" class="edit-only" data-edit hidden>読みの一覧</button>
+<button id="btn-open" type="button" class="edit-only" data-edit hidden>別のファイルを開く</button>
+<button id="btn-export" type="button" class="primary" data-edit hidden>HTMLを書き出す</button>
+</header>
+<p id="notice" role="status" hidden></p>
+<main id="view-start">
+<section class="panel"><h2 class="psec-title"><span class="num">1</span><span>教科書のPDFを読み込む</span></h2>
+<div class="psec-body">
+<div id="drop-zone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg><p class="drop-title">PDFをここへドロップ</p><p class="drop-or">または</p><button id="btn-pick" type="button">ファイルを選ぶ</button></div>
+<div class="files-info"><div class="fi-row"><b>PDF</b><span>紙面を本文・見出し・側注・図・表に分け、上から順に読めるHTMLに変えます。</span></div><div class="fi-row"><b>書き出したHTML</b><span>このアプリで書き出したHTMLを開くと、続きから編集できます。</span></div></div>
+<p class="privacy"><span class="dot"></span>読み込んだファイルはこのパソコンの中だけで処理し、外部には送りません。</p>
+</div></section>
+<section id="resume" class="panel" hidden><h2 class="psec-title">前回の続き<span class="bar-label">このブラウザーの自動保存</span></h2><ul id="resume-list"></ul></section>
+</main>
+<main id="view-edit" hidden>
+<section class="pane" aria-label="元の紙面">
+<div class="area-bar"><span class="area-title">元の紙面</span><button id="btn-add-figure" type="button">範囲を選んで図を足す</button><span class="spacer"></span><label class="switch"><input id="fit-whole" type="checkbox">全体表示</label><span class="bar-label wide-only">分割</span><div class="seg" id="page-split" role="group" aria-label="紙面の分割"><button type="button" data-mode="">なし</button><button type="button" data-mode="rows">上下</button><button type="button" data-mode="cols">左右</button></div></div>
+<p id="draw-note" role="status" hidden></p>
+<div class="views" id="page-views"></div>
+</section>
+<div class="splitter" id="main-splitter" role="separator" tabindex="0" title="ドラッグで左右の幅を変える（ダブルクリックで元に戻す）"></div>
+<section class="pane" aria-label="読む順番と内容">
+<div class="area-bar"><span class="area-title">上から読む順番</span><button id="btn-add-text" type="button">文章を足す</button><span class="spacer"></span><label class="switch"><input id="show-readings" type="checkbox">漢字の読み</label><span class="bar-label wide-only">分割</span><div class="seg" id="list-split" role="group" aria-label="内容の分割"><button type="button" data-mode="">なし</button><button type="button" data-mode="rows">上下</button><button type="button" data-mode="cols">左右</button></div></div>
+<div class="views" id="list-views"></div>
+</section>
+</main>
+<input id="file-input" type="file" accept=".pdf,.html,.htm,application/pdf,text/html" hidden>
+<div id="busy" hidden><div role="status"><span id="activity-label"></span><progress id="activity-bar"></progress><button id="activity-cancel" type="button">中止</button></div></div>
+<div id="drop-cover" hidden><p>ここにドロップして開く</p></div>
+<dialog id="range-dialog" aria-labelledby="range-title"><form method="dialog"><div class="dlg-head"><h2 id="range-title">変換するページ</h2></div><div class="dlg-body"><p id="range-note"></p><div class="range"><input id="range-from" type="number" min="1" aria-label="最初のページ"><span>から</span><input id="range-to" type="number" min="1" aria-label="最後のページ"><span>まで</span></div><p id="range-error" role="alert"></p></div><div class="dialog-foot"><button type="button" data-close>やめる</button><button class="primary" value="ok">変換する</button></div></form></dialog>
+<dialog id="token-dialog" aria-labelledby="token-title"><form id="token-form" method="dialog"><div class="dlg-head"><h2 id="token-title"></h2></div><div class="dlg-body"><input id="token-reading" type="text" aria-label="読み" autocomplete="off"></div><div class="dialog-foot"><button type="button" data-close>やめる</button><button value="one">ここだけ直す</button><button class="primary" value="all">同じことばをすべて直す</button></div></form></dialog>
+<dialog id="word-dialog" aria-labelledby="word-title"><div class="dlg-head"><h2 id="word-title">読みの一覧</h2><select id="word-filter" aria-label="表示することば"><option value="check">注意が必要なことば</option><option value="all">すべて</option><option value="fixed">直したことば</option></select><input id="word-search" type="search" placeholder="ことばや読みで探す" aria-label="ことばや読みで探す"><span id="word-count" class="bar-label"></span><span class="spacer"></span><button type="button" data-close>閉じる</button></div><p class="dlg-note">ここで直すと、同じことばの読みがすべて変わります。1か所だけ直すときは、例文を選んで移動し、「漢字の読み」を表示して直します。</p><div class="word-scroll"><table><thead><tr><th>ことば</th><th>読み</th><th>回数</th><th>例文</th></tr></thead><tbody id="word-body"></tbody></table><p id="word-note" class="dlg-note"></p></div></dialog>
+<dialog id="preview-dialog" aria-labelledby="preview-title"><div class="area-bar"><h2 id="preview-title" class="area-title" style="margin:0;font-size:inherit">プレビュー</h2><span class="spacer"></span><span class="bar-label">画面の幅</span><div class="seg" id="preview-width" role="group" aria-label="画面の幅"><button type="button" data-width="full" aria-pressed="true">画面いっぱい</button><button type="button" data-width="tablet" aria-pressed="false">タブレット</button><button type="button" data-width="phone" aria-pressed="false">スマホ</button></div><button id="preview-close" type="button">編集に戻る</button></div><div id="preview-area"><iframe id="preview-frame" title="出力するHTMLのプレビュー" style="width:100%"></iframe></div></dialog>
+<dialog id="export-dialog" aria-labelledby="export-title"><div class="dlg-head"><h2 id="export-title">HTMLを書き出す</h2></div><div class="dlg-body"><ul id="export-checks"></ul><label class="field"><span>分け方</span><select id="export-split"><option value="0">1つのHTMLにまとめる</option><option value="1">見出し（大）ごとに分ける</option><option value="2">見出し（中）ごとに分ける</option></select></label><p id="export-count" class="muted" style="margin:6px 0 0"></p></div><form method="dialog" class="dialog-foot"><button type="button" data-close>やめる</button><button id="export-run" type="button" class="primary">書き出す</button></form></dialog>
+<template id="viewer-bar">
+{{viewer-bar.html}}
+</template>
+<script type="text/plain" id="viewer-css">
+{{viewer.css}}
+</script>
+<script type="text/plain" id="viewer-js">
+{{viewer.js}}
+</script>
+<script type="text/plain" id="license-ipadic">
+{{license}}
+</script>
+<script type="text/plain" id="morph-dict">{{dict}}</script>
+<script type="text/plain" id="pdfjs-worker-src">{{worker}}</script>
+<script type="application/json" id="pdfjs-cmaps">{{cmaps}}</script>
+<script>{{pdfjs}}</script>
+<script>
+{{app.js}}
+</script>
+</body>
+</html>

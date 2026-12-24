@@ -1,0 +1,11 @@
+<aside id="side" aria-label="表示と読み上げ">
+<div class="head"><strong>表示と読み上げ</strong><button id="v-side-close" type="button">閉じる</button></div>
+<div class="sec" role="group" aria-labelledby="size-label"><span id="size-label" class="label">文字の大きさ</span><div class="row"><button id="v-small" type="button" aria-label="文字を小さく">−</button><span id="size-now" aria-live="polite">100%</span><button id="v-large" type="button" aria-label="文字を大きく">＋</button></div></div>
+<div class="sec"><label class="switch"><span>白黒反転</span><input id="v-inv" type="checkbox"></label><label class="switch" id="v-invfig-box" hidden><span>図も反転</span><input id="v-invfig" type="checkbox"></label></div>
+<div class="sec"><label class="label" for="v-kana">わかちがき</label><select id="v-kana"><option value="">なし</option><option value="kana">句読点を空白に</option><option value="words">ことばごとに空白</option></select></div>
+<div class="sec"><label class="label" for="v-rate">読み上げの速さ</label><select id="v-rate"><option value="0.6">とてもゆっくり</option><option value="0.8">ゆっくり</option><option value="1" selected>ふつう</option><option value="1.3">はやい</option><option value="1.6">とてもはやい</option></select><button id="v-read" type="button" class="primary">読み上げる</button></div>
+<div id="player" role="group" aria-label="読み上げの操作" hidden><button id="v-prev" type="button">前の文</button><button id="v-pause" type="button">一時停止</button><button id="v-next" type="button">次の文</button><button id="v-stop" type="button">終わる</button></div>
+<p id="v-message" role="status" hidden></p>
+<nav id="toc" aria-labelledby="toc-label"><span id="toc-label" class="label">目次</span><ul id="toc-list"></ul></nav>
+</aside>
+<button id="v-side-open" type="button">表示と読み上げ</button>
