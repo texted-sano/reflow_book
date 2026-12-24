@@ -91,7 +91,7 @@ class HtmlExporter {
     const paint = ({ r, t }, skipBold) => {
       let h = esc(t);
       if (r.r && !r.silent && t === r.t) h = `<ruby>${h}<rp>（</rp><rt>${esc(r.r)}</rt><rp>）</rp></ruby>`;
-      if (r.sup) h = /[A-Za-z]$/.test(runs[runs.indexOf(r) - 1]?.t || "") ? `<sup>${h}</sup>` : `<sup class="mk">${h}</sup>`;
+      if (r.sup) h = /[A-Za-z]$/.test(runs[runs.indexOf(r) - 1]?.t || "") || (r.t !== USER_SETTINGS.termMark && TextTool.hasKanji(r.t)) ? `<sup>${h}</sup>` : `<sup class="mk${r.t.startsWith(t) ? " from" : ""}${r.t.endsWith(t) ? " to" : ""}">${h}</sup>`;
       return r.b && !skipBold ? `<b>${h}</b>` : h;
     };
     const joinTokens = [];
@@ -104,6 +104,7 @@ class HtmlExporter {
     let html = "";
     let open = false;
     let closing = false;
+    let terms = 0;
     for (const t of joinTokens) {
       const s = chars.slice(t.start, t.end).map((x) => x.c).join("");
       if (closing && !/^[」』）)〉》】］”。！？!?]+$/.test(s)) { html += "</span>"; open = closing = false; }
@@ -113,8 +114,15 @@ class HtmlExporter {
       const bold = parts.every((x) => x.r.b);
       const body = parts.map((x) => paint(x, bold)).join("");
       let h = body;
-      const ref = (!/^[0-9]/.test(s) && !refs?.raised?.has(s)) || parts.every((x) => x.r.sup) ? refs?.get(s) : null;
-      if (ref) h = `<a class="ref" id="r-${ref}" href="#${ref}">${body}</a>`;
+      const sup = parts.every((x) => x.r.sup);
+      const key = sup && s === USER_SETTINGS.termMark ? `${s}#${terms++}` : s;
+      const ref = (!/^[0-9]/.test(s) && !refs?.raised.has(s)) || sup ? refs?.get(key) : null;
+      if (ref) {
+        const first = refs.anchors.has(ref) ? "" : ` id="r-${ref}"`;
+        refs.anchors.add(ref);
+        const kana = t.r && t.r !== s && !USER_SETTINGS.markGlyph.test(s) ? `<span class="w" data-y="${esc(t.r)}">${esc(s)}</span>` : esc(s);
+        h = `<a class="ref tag${USER_SETTINGS.markGlyph.test(s) ? " glyph" : ""}"${first} href="#${ref}">${kana}</a>`;
+      }
       else if (t.r && t.r !== s) h = `<span class="w" data-y="${esc(t.r)}"${t.src === "ruby" || t.src === "user" ? ' data-f="1"' : ""}>${body}</span>`;
       else if (/^[、。，．]+$/.test(s)) h = `<span class="p">${body}</span>`;
       html += bold ? `<b>${h}</b>` : h;
@@ -122,19 +130,30 @@ class HtmlExporter {
     }
     return open ? `${html}</span>` : html;
   }
-  block(b, doc, assets, refs) {
+  tag(b, doc, links) {
+    const found = links.tags.get(b.id);
+    if (!found) return null;
+    const { label, rest, linked } = found;
+    const body = this.inline(label, doc).replace(/^<span class="s">|<\/span>$/g, "");
+    const kind = USER_SETTINGS.markGlyph.test(label) ? " glyph" : "";
+    const html = linked ? `<a class="tag${kind}" href="#r-${b.id}" title="${USER_SETTINGS.text.outBack}">${body}</a>` : `<span class="tag plain${kind}">${body}</span>`;
+    const back = linked ? `<a class="back" href="#r-${b.id}">${this.inline(USER_SETTINGS.text.outBack, doc).replace('<span class="s">', "<span>")}</a>` : "";
+    return { rest, back, put: (text) => text.replace('<span class="s">', `<span class="s">${html}`) };
+  }
+  block(b, doc, assets, links) {
     const esc = TextTool.escape;
-    const t = (x) => this.inline(x, doc, b.type === "para" ? refs.get(b.regions[0]?.p ?? b.page) : null);
+    const t = (x) => this.inline(x, doc, links.refs.get(b.id));
+    const { rest: own, back = "", put = (x) => x } = this.tag(b, doc, links) || {};
     if (b.type === "heading") return `<h${b.level + 1} id="${b.id}">${t(b.text)}</h${b.level + 1}>`;
-    if (b.type === "para") return `<p id="${b.id}">${t(b.text)}</p>`;
+    if (b.type === "para") return `<p id="${b.id}">${put(t(own ?? b.text))}${back}</p>`;
     if (b.type === "note") {
-      const back = b.ref && refs.linked?.has(b.id) ? `<a class="back" href="#r-${b.id}">${this.inline(USER_SETTINGS.text.outBack, doc).replace('<span class="s">', "<span>")}</a>` : "";
-      const [, lead, rest] = USER_SETTINGS.termLead.exec(b.text) || [];
-      const head = USER_SETTINGS.termTitle.test(Markup.plain(b.text).trim()) ? " head" : "";
-      const text = lead ? `<p class="lead">${t(lead)}</p><p>${t(rest)}${back}</p>` : `<p>${t(b.text)}${back}</p>`;
-      return `<aside class="note${head}" id="${b.id}">${text}</aside>`;
+      if (links.heads.has(b.id)) return `<span id="${b.id}"></span>`;
+      const text = own ?? b.text;
+      const [, lead, rest] = USER_SETTINGS.termLead.exec(text) || [];
+      const inner = lead ? `<p class="lead">${put(t(lead))}</p><p>${t(rest)}${back}</p>` : `<p>${put(t(text))}${back}</p>`;
+      return `<aside class="note" id="${b.id}">${inner}</aside>`;
     }
-    const caption = b.caption ? `<figcaption>${t(b.caption)}</figcaption>` : "";
+    const caption = b.caption ? `<figcaption>${put(t(own ?? b.caption))}${back}</figcaption>` : "";
     if (b.type === "table") {
       const rows = b.rows.map((r) => `<tr>${r.map((c) => {
         const tag = c.h ? "th" : "td";
@@ -146,27 +165,62 @@ class HtmlExporter {
     const img = a ? `<img data-asset="${esc(b.asset)}" src="${esc(a.url)}" width="${a.w}" height="${a.h}" style="max-width:min(100%,${Math.round(a.show)}px)" data-show="${Math.round(a.show)}" alt="${esc(Markup.plain(b.alt || ""))}">` : "";
     return `<figure id="${b.id}">${img}${b.alt ? `<p class="alt">${t(b.alt)}</p>` : ""}${caption}</figure>`;
   }
+  // MARKS IN TEXT AND THEIR NOTES
+  static labelOf(b) {
+    const text = b.type === "note" || b.type === "para" ? b.text : b.caption;
+    const m = USER_SETTINGS.markLabel.exec(text || "");
+    if (!m) return null;
+    const label = m[1] || m[2] || m[4] || m[5];
+    if (m[5] && (b.type !== "note" || b.ref !== label)) return null;
+    if (b.type === "para" && !b.ref?.startsWith(label)) return null;
+    const rest = `${m[2] && !m[3] ? "**" : ""}${text.slice(m[0].length)}`;
+    const plain = Markup.plain(rest).trim();
+    return !plain || /^[\s0-9]+$/.test(plain) || (!m[5] && USER_SETTINGS.markInside.test(rest)) ? null : { label, rest };
+  }
   static linkNotes(blocks) {
-    const refs = new Map();
-    refs.linked = new Set();
-    refs.raised = new Set(blocks.filter((b) => b.type === "para" && !b.hidden).flatMap((b) => [...b.text.matchAll(/\^([^^\n]{1,6})\^/g)].map((m) => m[1])));
-    for (const n of blocks) {
-      if (n.type !== "note" || !n.ref || n.hidden || !Markup.plain(n.text).startsWith(n.ref)) continue;
-      const own = n.regions[0]?.p ?? n.page;
-      const plainMark = /^[0-9]/.test(n.ref);
-      for (const p of plainMark ? [own] : [own, own - 1]) {
-        const map = refs.get(p) || refs.set(p, new Map()).get(p);
-        if (map.has(n.ref)) break;
-        const used = blocks.some((b) => b.type === "para" && !b.hidden && (b.regions[0]?.p ?? b.page) === p && (plainMark ? b.text.includes(`^${n.ref}^`) : Markup.plain(b.text).includes(n.ref)));
-        if (used) { map.raised = refs.raised; map.set(n.ref, n.id); refs.linked.add(n.id); break; }
+    const { termMark, termTitle, termLead, termReach } = USER_SETTINGS;
+    const links = { refs: new Map(), tags: new Map(), heads: new Set() };
+    const anchors = new Set();
+    const pageOf = (b) => b.regions[0]?.p ?? b.page;
+    const paras = blocks.filter((b) => b.type === "para");
+    const raised = new Set(paras.flatMap((b) => [...b.text.matchAll(/\^([^^\n]{1,20})\^/g)].map((m) => m[1])));
+    const connect = (para, key, id) => {
+      const map = links.refs.get(para.id) || links.refs.set(para.id, Object.assign(new Map(), { raised, anchors })).get(para.id);
+      if (map.has(key)) return false;
+      map.set(key, id);
+      return true;
+    };
+    const mentions = (para, label) => (/^[0-9A-Za-z]/.test(label) ? Markup.parse(para.text).some((r, i, all) => r.sup && r.t === label && !/[A-Za-z]$/.test(all[i - 1]?.t || "")) : Markup.plain(para.text).includes(label));
+    const spots = paras.flatMap((para) => Markup.parse(para.text).map((r, i, all) => ({ r, before: all.slice(0, i).map((x) => x.t).join("") })).filter((x) => x.r.sup && x.r.t === termMark).map((x, i) => ({ para, key: `${termMark}#${i}`, before: x.before })));
+    const after = (at) => blocks[at - 1]?.type === "note" && (termTitle.test(Markup.plain(blocks[at - 1].text).trim()) || links.tags.get(blocks[at - 1].id)?.label === termMark && !links.tags.get(blocks[at - 1].id).linked);
+    blocks.forEach((b, at) => {
+      if (b.type === "heading") return;
+      const own = pageOf(b);
+      const found = HtmlExporter.labelOf(b);
+      if (found) {
+        const { label } = found;
+        let i = at - 1;
+        while (i >= 0 && (blocks[i].type !== "para" || blocks[i].ref)) i--;
+        const near = /^[0-9]/.test(label) ? [own] : [own, own - 1];
+        const hosts = [blocks[i], ...near.map((p) => paras.filter((x) => pageOf(x) === p)).find((l) => l.some((x) => x !== b && mentions(x, label))) || []].filter((x) => x && x !== b && x.type === "para" && mentions(x, label));
+        const linked = hosts.filter((x) => connect(x, label, b.id)).length > 0;
+        if (linked || (b.type !== "para" && /^[0-9]/.test(label))) links.tags.set(b.id, { ...found, linked });
+        return;
       }
-    }
-    return refs;
+      const word = b.type === "note" && Markup.plain((termLead.exec(b.text)?.[1] || "").replace(/（[^）]*）$/, "")).trim();
+      if (!word) return;
+      const gap = (s) => s.before.length - s.before.lastIndexOf(word) - word.length;
+      const spot = spots.filter((s) => s.before.includes(word) && Math.abs(pageOf(s.para) - own) <= 1 && gap(s) <= termReach && !links.refs.get(s.para.id)?.has(s.key)).sort((x, y) => gap(x) - gap(y))[0];
+      if (spot) connect(spot.para, spot.key, b.id);
+      if (spot || after(at)) links.tags.set(b.id, { label: termMark, rest: b.text, linked: !!spot });
+    });
+    blocks.forEach((b, at) => { if (b.type === "note" && termTitle.test(Markup.plain(b.text).trim()) && links.tags.get(blocks[at + 1]?.id)?.label === termMark) links.heads.add(b.id); });
+    return links;
   }
   body(doc, assets) {
     const t = USER_SETTINGS.text;
     const list = doc.blocks.filter((b) => !b.hidden);
-    const refs = HtmlExporter.linkNotes(list);
+    const links = HtmlExporter.linkNotes(list);
     let html = "";
     let box = "";
     let page = -1;
@@ -178,7 +232,7 @@ class HtmlExporter {
         if (label) html += `<div class="pg" id="pg-${page + 1}">${this.inline(t.outPage(label), doc)}</div>`;
       }
       if (b.box && !box) { html += '<section class="box">'; box = b.box; }
-      html += this.block(b, doc, assets, refs) + "\n";
+      html += this.block(b, doc, assets, links) + "\n";
     }
     return box ? `${html}</section>` : html;
   }

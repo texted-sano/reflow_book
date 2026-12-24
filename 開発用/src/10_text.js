@@ -59,7 +59,7 @@ class TextTool {
 }
 
 class Markup {
-  static PATTERN = /｜([^《｜\n]+)《(=?)([^》\n]*)》|\*\*([^*\n]+)\*\*|\^([^^\n]{1,6})\^/g;
+  static PATTERN = /｜([^《｜\n]+)《(=?)([^》\n]*)》|\*\*([^*\n]+)\*\*|\^([^^\n]{1,20})\^/g;
   static parse(text, bold = false) {
     const runs = [];
     let at = 0;

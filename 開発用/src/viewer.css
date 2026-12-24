@@ -60,8 +60,6 @@ button, select, input { font: inherit; color: inherit; }
 .note p, .box p:last-child { margin-bottom: 0 !important; }
 .note + .note { margin-top: -1.4em; }
 .note .lead + p { margin-top: .3em; }
-.note.head { border-radius: 10px 10px 0 0; padding-bottom: 0; }
-.note.head + .note { margin-top: -2.4em; border-radius: 0 0 10px 10px; }
 .box { margin: 2.2em 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
 .box h4 { margin-top: .2em !important; }
 figure { margin: 2.2em 0; }
@@ -76,16 +74,21 @@ th, td { min-width: 5em; padding: .4em .6em; border: 1px solid var(--line); text
 th { background: var(--soft); }
 .pg { margin: 2em 0 .6em; font-size: 12px; color: var(--muted); text-align: right; border-top: 1px dashed var(--line); }
 a { color: var(--accent); }
-a.ref { padding: 0 .15em; text-decoration: none; }
-a.back { margin-left: .6em; font-size: .9em; }
+.tag { display: inline-block; min-width: 1.6em; margin-right: .7em; padding: .2em .4em; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-size: calc(12px * var(--zoom)); font-weight: 700; line-height: 1.2; text-align: center; text-indent: 0; text-decoration: none; vertical-align: .12em; }
+.tag.ref { margin: 0 .25em; }
+.tag.plain { background: none; color: var(--muted); box-shadow: inset 0 0 0 1px var(--muted); }
+.tag.glyph { min-width: 0; margin: 0 .15em; padding: 0; background: none; box-shadow: none; color: var(--accent); font-size: 1em; line-height: 1; vertical-align: baseline; }
+a.back { display: inline-block; margin-left: .6em; font-size: .9em; }
 sup { line-height: 1; }
-sup.mk { margin: 0 .15em; font-weight: 700; color: var(--accent); }
+sup.mk.from { margin-left: .15em; }
+sup.mk.to { margin-right: .15em; }
+sup.mk { font-weight: 700; color: var(--accent); }
 rt { font-size: .5em; }
 .kana rt, .kana rp { display: none; }
 .kana .p { letter-spacing: 0; }
 .kana.words .g::before { content: "\3000"; font-style: normal; }
 .now { background: var(--mark); color: var(--on-mark); border-radius: 3px; }
-.now a { color: inherit; }
+.now a:not(.tag) { color: inherit; }
 .nojs { padding: 16px; }
 @media (max-width: 700px) { body { padding-right: 0; } #side { width: min(300px, 86vw); } #book { padding-inline: 14px; } }
 @media print { #side, #v-side-open { display: none !important; } body { padding-right: 0 !important; } #book { padding: 0; } }

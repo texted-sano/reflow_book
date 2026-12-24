@@ -86,8 +86,10 @@ class MorphAnalyzer {
     ends[0].push({ start: 0, end: 0, id: 0, total: 0, prev: null });
     for (let i = 0; i < text.length; i++) {
       if (!ends[i].length) continue;
-      for (const node of this.nodesAt(text, i)) {
-        if (cuts && cuts.some((c) => c > node.start && c < node.end)) continue;
+      const whole = this.nodesAt(text, i);
+      const fit = cuts ? whole.filter((n) => !cuts.some((c) => c > n.start && c < n.end)) : whole;
+      const stop = fit.length ? 0 : Math.min(...cuts.filter((c) => c > i));
+      for (const node of fit.length ? fit : this.nodesAt(text.slice(0, stop), i)) {
         this.link(node, ends[i]);
         ends[node.end].push(node);
       }

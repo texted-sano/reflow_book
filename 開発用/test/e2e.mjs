@@ -117,8 +117,20 @@ await step("別ウィンドウ", async () => {
   assert.equal(await p.evaluate(() => !!document.querySelector("#token-dialog") && !!document.querySelector("#file-input") && document.querySelector("#away").hidden), true);
 });
 await step("小見出しと文章を分ける", async () => {
-  const r = await app(() => [PageFlow.spaceLead("**4｜多《た》｜摩《ま》ニュータウン**｜東《とう》京都", { items: [{ s: "4", badge: true }], text: "4" }), PageFlow.spaceLead("**寄生地主**が増えた", { items: [], text: "寄" }), PageFlow.spaceLead("**日清戦争**（1894年）", { items: [], text: "日" }), reflowApp.exporter.block({ id: "k0", type: "note", text: "**団地**　集合住宅。", regions: [], page: 0 }, reflowApp.doc, new Map(), new Map()).match(/<p/g).length]);
+  const r = await app(() => [PageFlow.spaceLead("**4｜多《た》｜摩《ま》ニュータウン**｜東《とう》京都", { items: [{ s: "4", badge: true }], text: "4" }), PageFlow.spaceLead("**寄生地主**が増えた", { items: [], text: "寄" }), PageFlow.spaceLead("**日清戦争**（1894年）", { items: [], text: "日" }), reflowApp.exporter.block({ id: "k0", type: "note", text: "**団地**　集合住宅。", regions: [], page: 0 }, reflowApp.doc, new Map(), HtmlExporter.linkNotes([])).match(/<p/g).length]);
   assert.deepEqual(r, ["**4　｜多《た》｜摩《ま》ニュータウン**　｜東《とう》京都", "**寄生地主**が増えた", "**日清戦争**（1894年）", 2]);
+});
+await step("番号と用語の印をそろえる", async () => {
+  const r = await app(() => {
+    const X = reflowApp.exporter, D = reflowApp.doc;
+    const mk = (id, type, text, more) => ({ id, type, page: 0, regions: [{ p: 0 }], text, ...more });
+    const list = [mk("t1", "para", "中流意識が^用語^生まれ、団地^用語^や町^4^ができた。"), mk("t2", "note", "**用語解説**"), mk("t3", "note", "**中流意識**　説明。"), mk("t4", "figure", "", { caption: "**4　多摩ニュータウン**　東京都。" }), mk("t5", "note", "**団地**　住宅。"), mk("t6", "figure", "", { caption: "^7^**ほかの図**" }), mk("t7", "note", "^4^のような図を見よう。")];
+    const html = reflowApp.exporter.body({ ...D, blocks: list }, new Map());
+    const d = new DOMParser().parseFromString(html, "text/html");
+    const c = (n) => n && n.textContent;
+    return [[...d.querySelectorAll("a.ref")].map((a) => `${c(a)}>${a.getAttribute("href")}`), [...d.querySelectorAll(".note:not(#t7), figcaption")].map((n) => `${c(n.querySelector(".tag"))}/${[...n.querySelectorAll("b")].map(c).join("")}`), d.querySelectorAll(".tag.plain").length, c(d.body).includes("用語解説"), !!d.querySelector("#t7 .tag"), [...d.querySelectorAll('a[href^="#"]')].every((a) => d.getElementById(a.getAttribute("href").slice(1))), D.blocks.filter((x) => !x.hidden).flatMap((x) => [x.text, x.caption]).filter((s) => s && Markup.plain(s).trim() && !X.inline(s, D)).length, X.inline("^4^2020年", D).includes("2020"), D.blocks.filter((x) => !x.hidden).flatMap((x) => [x.text, x.caption]).filter((s) => s && /\^/.test(Markup.plain(s))), Markup.parse("自治領^→p. 190^である").map((x) => x.t + (x.sup ? "*" : ""))];
+  });
+  assert.deepEqual(r, [["用語>#t3", "用語>#t5", "4>#t4"], ["用語/中流意識", "4/多摩ニュータウン", "用語/団地", "7/ほかの図"], 1, false, false, true, 0, true, [], ["自治領", "→p. 190*", "である"]]);
 });
 await step("読みの一覧", async () => { await p.click("#btn-words"); await p.waitForSelector("#word-body tr"); await p.screenshot({ path: shots + "/3.png" }); await p.selectOption("#word-filter", "all"); await p.click("#word-dialog [data-close]"); });
 let out;
