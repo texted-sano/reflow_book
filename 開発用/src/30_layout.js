@@ -91,7 +91,7 @@ class LineBuilder {
     const badge = USER_SETTINGS.refBadge.test(m.s.trim());
     const prev = chars[at - 1];
     const gap = prev?.sup && (badge || prev.badge) ? [{ c: " ", x: m.x, w: 0, keep: true }] : [];
-    chars.splice(at, 0, ...gap, ...[...m.s.trim()].map((c) => ({ c, x: m.x, w: 0, b: false, sup: true, badge, size: m.size })));
+    chars.splice(at, 0, ...gap, ...[...m.s.trim()].map((c) => ({ c, x: m.x, w: 0, b: false, sup: true, badge, away: m.away, size: m.size })));
   }
   static attachRuby(l, all) {
     const cfg = USER_SETTINGS.ruby;

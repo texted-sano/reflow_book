@@ -99,6 +99,12 @@
         list.append(li);
       }
       el("toc").hidden = !list.children.length;
+      if (location.protocol === "about:") document.addEventListener("click", (e) => {
+        const a = e.target.closest('a[href^="#"]');
+        if (!a) return;
+        e.preventDefault();
+        el(a.getAttribute("href").slice(1))?.scrollIntoView();
+      });
       document.addEventListener("keydown", (e) => { if (e.key === "Escape" && narrow() && display.state.side) display.set({ side: false }); });
     }
   }

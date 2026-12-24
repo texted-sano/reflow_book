@@ -15,6 +15,11 @@ const USER_SETTINGS = {
   refBadge: /^(?:[0-9０-９]{1,2}|[❶-❿①-⑳⓫-⓴➊-➓])$/,
   sentenceEnd: /[。？！?!]$/,
   axisLabel: /^[0-9０-９,，.．％%℃㎜万億兆千百円人年度件月°\s　+\-－~〜～()（）]{1,10}$/,
+  arrowOnly: /^[▲▼▶◀△▽←→↑↓↖↗↘↙⬆⬇\s　]*$/,
+  symbolFont: /abacus|dingbat|wingding/i,
+  termMark: "用語",
+  termTitle: /^用語(?:解説)?$/,
+  termLead: /^(\*\*(?!Q\*\*)(?:(?!\*\*).){2,}\*\*(?:（[^）]*）)?)[\s　]+(\S.*)$/,
   sectionPage: /^[0-9]{1,4}[-‐–−][0-9]{1,3}$/,
   yearHead: /^[0-9０-９]{3,4}年?$/,
   tightChar: /[、。，．（）「」➡]/,
@@ -39,7 +44,7 @@ const USER_SETTINGS = {
     bandTop: 0.09, bandBottom: 0.16, furnitureSize: 1.6,
     headLines: 3, headChars: 60, headRatio: 1.14, headSame: 0.97, headStep: 1.12, gothic: /goth|gothic|ゴシック|shingo|mgo|midashigo|ud.?go|jun|sans|kakug|futogo|gbb|go(?:pro|std|pr6)/i,
     spreadRatio: 1.15, captionMax: 0.97, captionChars: 260, captionSpan: 0.45, captionGap: 1.4, captionAbove: 0.6, captionSide: 1.6, captionBeside: 0.8, captionBonus: 0.8, captionBlocks: 2,
-    innerText: 400, titleBand: 0.03, inColumn: 0.6, figurePad: 1.5, indentMin: 0.6, shortEnd: 1.4, hangShare: 0.5, listWidth: 12, listShort: 0.35, flowShare: 0.4, cutSlack: 0.3
+    innerText: 400, titleBand: 0.03, inColumn: 0.6, figurePad: 1.5, indentMin: 0.6, shortEnd: 1.4, hangShare: 0.5, listWidth: 12, listShort: 0.35, titleSize: 1.45, titleLead: 0.87, bubbleHeight: 0.13, bubbleText: 0.28, besideGap: 3, adoptGap: 1.6, besideChars: 120, captionPull: 0.02, flowShare: 0.4, cutSlack: 0.3
   },
   yomi: {
     cacheMax: 4000,

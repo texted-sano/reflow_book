@@ -1,7 +1,9 @@
 // ===== TEXT =====
 const UI = {
+  docs: new Set([document]),
   byId(id) {
-    return document.getElementById(id);
+    for (const d of UI.docs) { const n = d.getElementById(id); if (n) return n; }
+    return null;
   },
   el(tag, cls, text) {
     const e = document.createElement(tag);

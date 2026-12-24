@@ -1,8 +1,11 @@
 // ===== PANE LAYOUT =====
 class PaneLayout {
   constructor() {
-    this.state = { main: 0.5, page: "", list: "", pageAt: 0.5, listAt: 0.5, whole: false };
-    try { Object.assign(this.state, JSON.parse(localStorage.getItem(USER_SETTINGS.layoutView.key)) || {}); } catch {}
+    this.state = { main: 0.5, compare: 0.5, side: false };
+    try {
+      const saved = JSON.parse(localStorage.getItem(USER_SETTINGS.layoutView.key)) || {};
+      for (const k of Object.keys(this.state)) if (typeof saved[k] === typeof this.state[k]) this.state[k] = saved[k];
+    } catch {}
   }
   set(change) {
     Object.assign(this.state, change);
@@ -51,49 +54,73 @@ class Splitter {
   }
 }
 
-// ===== SPLIT PANE =====
-class SplitPane {
-  constructor(side, layout, views, opened) {
-    this.side = side;
-    this.layout = layout;
-    this.views = views;
-    this.opened = opened;
-    this.box = UI.byId(`${side}-views`);
-    this.seg = UI.byId(`${side}-split`);
-    this.handle = UI.el("div", "splitter");
-    this.handle.tabIndex = 0;
-    this.handle.setAttribute("role", "separator");
-    this.handle.title = USER_SETTINGS.text.splitterTitle;
-    this.box.append(views[0].root, this.handle, views[1].root);
-    this.splitter = new Splitter(this.handle, { box: this.box, across: () => this.mode === "cols", value: () => layout.state[`${side}At`], change: (v) => layout.set({ [`${side}At`]: v }) });
-    this.pick = (e) => { const b = e.target.closest("button"); if (b) this.set(b.dataset.mode); };
-    this.seg.addEventListener("click", this.pick);
+// ===== SEPARATE WINDOW =====
+class PopOut {
+  constructor(editor, { kind, view, back }) {
+    Object.assign(this, { editor, kind, view, back, win: null });
+    this.pane = UI.byId(`pane-${kind}`);
+    this.button = UI.byId(`pop-${kind}`);
+    this.note = UI.byId(`away-${kind}`);
+    this.toggle = () => (this.win ? this.close() : this.open());
+    this.leave = () => this.close();
+    this.button.addEventListener("click", this.toggle);
+    this.note.querySelector("button").addEventListener("click", this.leave);
+    window.addEventListener("pagehide", this.leave);
+  }
+  open() {
+    const { app } = this.editor;
+    const t = USER_SETTINGS.text;
+    const { width, height } = USER_SETTINGS.popOut;
+    const [w, h] = [Math.round(screen.availWidth * width), Math.round(screen.availHeight * height)];
+    const win = window.open("", `reflowbook-${this.kind}`, `popup,width=${w},height=${h}`);
+    if (!win) { app.notice(t.errPopUp, true); return; }
+    const doc = win.document;
+    doc.open();
+    doc.write('<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"></head><body class="popout"></body></html>');
+    doc.close();
+    doc.title = `${t.panes[this.kind]} - ${USER_SETTINGS.appName}`;
+    doc.head.append(doc.importNode(document.querySelector("style"), true));
+    doc.body.append(this.pane);
+    this.win = win;
+    UI.docs.add(doc);
+    app.listen(doc);
+    doc.addEventListener("keydown", (e) => { if (e.key === "Escape") this.editor.endDraw(); });
+    win.addEventListener("pagehide", this.leave);
     this.render();
   }
-  get mode() {
-    return this.layout.state[this.side];
-  }
-  set(mode) {
-    const fresh = !this.mode && mode;
-    this.layout.set({ [this.side]: mode });
+  close() {
+    if (!this.win) return;
+    const { win } = this;
+    const doc = this.pane.ownerDocument;
+    this.win = null;
+    this.back(this.pane);
+    for (const n of doc.querySelectorAll("#file-input, #token-dialog")) { if (n.open) n.close(); document.body.append(n); }
+    UI.docs.delete(doc);
+    win.removeEventListener("pagehide", this.leave);
+    win.close();
     this.render();
-    if (fresh) this.opened(this.views[1]);
   }
   render() {
-    this.box.dataset.mode = this.mode;
-    this.handle.hidden = this.views[1].root.hidden = !this.mode;
-    for (const b of this.seg.children) b.setAttribute("aria-pressed", String(b.dataset.mode === this.mode));
-    this.splitter.show();
+    const t = USER_SETTINGS.text;
+    this.note.hidden = !this.win;
+    this.button.textContent = this.win ? t.popIn : t.popOut;
+    const away = ["page", "list"].filter((k) => !UI.byId(`away-${k}`).hidden);
+    UI.byId("away").hidden = !away.length;
+    UI.byId("view-edit").classList.toggle("single", away.length > 0);
+    this.view.watch();
+    this.editor.app.output.arrange();
   }
   destroy() {
-    this.seg.removeEventListener("click", this.pick);
-    this.splitter.destroy();
+    this.close();
+    this.button.removeEventListener("click", this.toggle);
+    this.note.querySelector("button").removeEventListener("click", this.leave);
+    window.removeEventListener("pagehide", this.leave);
   }
 }
 
 // ===== PAGE CHOICE =====
 class PageBar {
-  constructor(id, index, change) {
+  constructor(id, change) {
     const t = USER_SETTINGS.text;
     this.root = UI.el("div", "view-bar");
     this.prev = UI.el("button", "mini", "←");
@@ -103,7 +130,7 @@ class PageBar {
     this.prev.setAttribute("aria-label", t.prevPage);
     this.next.setAttribute("aria-label", t.nextPage);
     this.select.setAttribute("aria-label", t.choosePage);
-    if (!index) for (const k of ["prev", "next", "select"]) this[k].id = `${id}-${k}`;
+    for (const k of ["prev", "next", "select"]) this[k].id = `${id}-${k}`;
     this.root.append(this.prev, this.select, this.next);
     this.bindings = [[this.prev, "click", () => change(this.page - 1)], [this.next, "click", () => change(this.page + 1)], [this.select, "change", () => change(Number(this.select.value))]];
     for (const [node, name, fn] of this.bindings) node.addEventListener(name, fn);
@@ -127,12 +154,12 @@ class PageBar {
 
 // ===== PAGE VIEW =====
 class PageView {
-  constructor(editor, index) {
+  constructor(editor) {
     this.editor = editor;
-    this.index = index;
     this.page = 0;
-    this.root = UI.el("div", "view");
-    this.bar = new PageBar("page", index, (p) => editor.showPage(p, index));
+    this.zoom = 1;
+    this.root = UI.byId("page-view");
+    this.bar = new PageBar("page", (p) => { editor.showPage(p); editor.app.output.followPage(editor.page); });
     this.pane = UI.el("div", "page-pane");
     this.frame = UI.el("div", "page-frame");
     this.canvas = UI.el("canvas");
@@ -142,15 +169,63 @@ class PageView {
     open.type = "button";
     open.dataset.linkPdf = "";
     this.none.append(UI.el("p", "", USER_SETTINGS.text.noPdf), open);
-    if (!index) { this.pane.id = "page-pane"; this.canvas.id = "page-canvas"; this.layer.id = "page-layer"; }
+    this.pane.id = "page-pane";
+    this.canvas.id = "page-canvas";
+    this.layer.id = "page-layer";
     this.frame.append(this.canvas, this.layer);
     this.pane.append(this.frame, this.none);
     this.root.append(this.bar.root, this.pane);
-    this.sizer = new ResizeObserver(() => { clearTimeout(this.timer); this.timer = setTimeout(() => this.render(), USER_SETTINGS.editor.resizeMs); });
+    this.bindings = [];
+    const on = (id, name, fn) => { const n = UI.byId(id); n.addEventListener(name, fn); this.bindings.push([n, name, fn]); };
+    const { step } = USER_SETTINGS.zoom;
+    on("zoom-out", "click", () => this.setZoom((Math.ceil(this.zoom / step - 0.01) - 1) * step));
+    on("zoom-in", "click", () => this.setZoom((Math.floor(this.zoom / step + 0.01) + 1) * step));
+    on("zoom-range", "input", (e) => this.setZoom(Number(e.target.value) / 100));
+    on("fit-whole", "click", () => this.setZoom(1));
+    this.watch();
+    this.renderZoom();
+  }
+  watch() {
+    this.sizer?.disconnect();
+    const win = this.pane.ownerDocument.defaultView;
+    this.sizer = new win.ResizeObserver(() => this.later());
     this.sizer.observe(this.pane);
   }
-  get visible() {
-    return !this.root.hidden;
+  later() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.render(), USER_SETTINGS.editor.resizeMs);
+  }
+  setZoom(v) {
+    const { min, max } = USER_SETTINGS.zoom;
+    this.zoom = Math.min(max, Math.max(min, v));
+    this.renderZoom();
+    if (!this.base || this.frame.hidden) return;
+    this.place();
+    this.later();
+  }
+  renderZoom() {
+    const { min, max } = USER_SETTINGS.zoom;
+    const n = Math.round(this.zoom * 100);
+    const range = UI.byId("zoom-range");
+    range.min = min * 100;
+    range.max = max * 100;
+    range.value = n;
+    UI.byId("zoom-value").textContent = `${n}%`;
+    UI.byId("zoom-out").disabled = this.zoom <= min;
+    UI.byId("zoom-in").disabled = this.zoom >= max;
+  }
+  place() {
+    const cfg = USER_SETTINGS.editor;
+    const { pane, frame, base } = this;
+    const at = (from, size, view, whole) => (from + view / 2 - size) / (whole || 1);
+    const [x, y] = [at(pane.scrollLeft, frame.offsetLeft - pane.offsetLeft, pane.clientWidth, frame.offsetWidth), at(pane.scrollTop, frame.offsetTop - pane.offsetTop, pane.clientHeight, frame.offsetHeight)];
+    const whole = Math.min((pane.clientWidth - cfg.pagePad * 2) / base.width, (pane.clientHeight - cfg.pagePad * 2) / base.height);
+    const scale = Math.max(cfg.pageScaleMin, whole) * this.zoom;
+    frame.style.width = `${Math.floor(base.width * scale)}px`;
+    frame.style.height = `${Math.floor(base.height * scale)}px`;
+    pane.scrollLeft = frame.offsetLeft - pane.offsetLeft + x * frame.offsetWidth - pane.clientWidth / 2;
+    pane.scrollTop = frame.offsetTop - pane.offsetTop + y * frame.offsetHeight - pane.clientHeight / 2;
+    return scale;
   }
   show(page) {
     this.page = page;
@@ -160,25 +235,21 @@ class PageView {
   }
   async render() {
     const { app, doc } = this.editor;
-    if (!doc || !this.visible || !this.pane.clientWidth) return;
+    if (!doc || !this.pane.clientWidth) return;
     const has = !!app.pdfData && !!app.reader.doc;
     this.frame.hidden = !has;
     this.none.hidden = has;
     if (!has) return;
     const n = doc.source.from + this.page;
     if (n > app.reader.doc.numPages) return;
-    const cfg = USER_SETTINGS.editor;
     const turn = (this.turn = (this.turn || 0) + 1);
     const base = (await app.reader.doc.getPage(n)).getViewport({ scale: 1 });
     if (turn !== this.turn) return;
-    const wide = (this.pane.clientWidth - cfg.pagePad * 2) / base.width;
-    const tall = (this.pane.clientHeight - cfg.pagePad * 2) / base.height;
-    const fit = Math.max(cfg.pageScaleMin, Math.min(cfg.pageScaleMax, this.editor.layout.state.whole ? Math.min(wide, tall) : wide));
-    this.frame.style.width = `${Math.floor(base.width * fit)}px`;
-    this.frame.style.height = `${Math.floor(base.height * fit)}px`;
+    this.base = base;
+    const scale = this.place();
     this.renderLayer();
     const work = document.createElement("canvas");
-    await app.reader.renderTo(work, n, fit * (window.devicePixelRatio || 1));
+    await app.reader.renderTo(work, n, scale * (this.pane.ownerDocument.defaultView?.devicePixelRatio || 1));
     if (turn !== this.turn) return;
     this.canvas.width = work.width;
     this.canvas.height = work.height;
@@ -209,31 +280,34 @@ class PageView {
     clearTimeout(this.timer);
     this.sizer.disconnect();
     this.bar.destroy();
+    for (const [node, name, fn] of this.bindings) node.removeEventListener(name, fn);
   }
 }
 
 // ===== LIST VIEW =====
 class ListView {
-  constructor(editor, index) {
+  constructor(editor) {
     this.editor = editor;
-    this.index = index;
     this.page = 0;
-    this.root = UI.el("div", "view");
-    this.bar = new PageBar("list", index, (p) => editor.showPage(p, index));
+    this.root = UI.byId("list-view");
+    this.bar = new PageBar("list", (p) => editor.showPage(p));
     this.pane = UI.el("div", "block-pane");
     this.list = UI.el("div", "block-list");
-    if (!index) { this.pane.id = "block-pane"; this.list.id = "block-list"; }
+    this.pane.id = "block-pane";
+    this.list.id = "block-list";
     this.pane.append(this.list);
     this.root.append(this.bar.root, this.pane);
-    this.sizer = new ResizeObserver(() => {
+    this.watch();
+  }
+  watch() {
+    this.sizer?.disconnect();
+    const win = this.pane.ownerDocument.defaultView;
+    this.sizer = new win.ResizeObserver(() => {
       if (this.pane.clientWidth === this.width) return;
       this.width = this.pane.clientWidth;
       this.list.querySelectorAll("textarea").forEach(Editor.fit);
     });
     this.sizer.observe(this.pane);
-  }
-  get visible() {
-    return !this.root.hidden;
   }
   show(page) {
     this.page = page;
@@ -242,7 +316,6 @@ class ListView {
     this.pane.scrollTop = 0;
   }
   render() {
-    if (!this.visible) return;
     const t = USER_SETTINGS.text;
     const here = this.editor.blocksOn(this.page);
     const shown = here.filter((b) => !b.hidden);
@@ -261,17 +334,19 @@ class ListView {
   }
   refresh(focus) {
     const top = this.pane.scrollTop;
-    const active = this.list.contains(document.activeElement) ? document.activeElement.closest(".card")?.dataset.id : null;
+    const focused = this.list.ownerDocument.activeElement;
+    const active = this.list.contains(focused) ? focused.closest(".card")?.dataset.id : null;
     this.render();
     this.pane.scrollTop = top;
     if (active && !focus?.quiet) this.cardOf(active)?.scrollIntoView({ block: "nearest" });
   }
   sync() {
     const blocks = new Map(this.editor.doc.blocks.map((b) => [b.id, b]));
+    const focused = this.list.ownerDocument.activeElement;
     for (const a of this.list.querySelectorAll("textarea")) {
       const b = blocks.get(a.closest(".card").dataset.id);
       const value = (a.name === "cell" ? b?.rows?.[a.dataset.row]?.[a.dataset.col]?.t : b?.[a.name]) || "";
-      if (a === document.activeElement || a.value === value) continue;
+      if (a === focused || a.value === value) continue;
       a.value = value;
       Editor.fit(a);
     }

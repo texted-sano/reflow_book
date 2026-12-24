@@ -113,7 +113,7 @@ class HtmlExporter {
       const bold = parts.every((x) => x.r.b);
       const body = parts.map((x) => paint(x, bold)).join("");
       let h = body;
-      const ref = !/^[0-9]/.test(s) || parts.every((x) => x.r.sup) ? refs?.get(s) : null;
+      const ref = (!/^[0-9]/.test(s) && !refs?.raised?.has(s)) || parts.every((x) => x.r.sup) ? refs?.get(s) : null;
       if (ref) h = `<a class="ref" id="r-${ref}" href="#${ref}">${body}</a>`;
       else if (t.r && t.r !== s) h = `<span class="w" data-y="${esc(t.r)}"${t.src === "ruby" || t.src === "user" ? ' data-f="1"' : ""}>${body}</span>`;
       else if (/^[、。，．]+$/.test(s)) h = `<span class="p">${body}</span>`;
@@ -129,7 +129,10 @@ class HtmlExporter {
     if (b.type === "para") return `<p id="${b.id}">${t(b.text)}</p>`;
     if (b.type === "note") {
       const back = b.ref && refs.linked?.has(b.id) ? `<a class="back" href="#r-${b.id}">${this.inline(USER_SETTINGS.text.outBack, doc).replace('<span class="s">', "<span>")}</a>` : "";
-      return `<aside class="note" id="${b.id}"><p>${t(b.text)}${back}</p></aside>`;
+      const [, lead, rest] = USER_SETTINGS.termLead.exec(b.text) || [];
+      const head = USER_SETTINGS.termTitle.test(Markup.plain(b.text).trim()) ? " head" : "";
+      const text = lead ? `<p class="lead">${t(lead)}</p><p>${t(rest)}${back}</p>` : `<p>${t(b.text)}${back}</p>`;
+      return `<aside class="note${head}" id="${b.id}">${text}</aside>`;
     }
     const caption = b.caption ? `<figcaption>${t(b.caption)}</figcaption>` : "";
     if (b.type === "table") {
@@ -146,14 +149,17 @@ class HtmlExporter {
   static linkNotes(blocks) {
     const refs = new Map();
     refs.linked = new Set();
+    refs.raised = new Set(blocks.filter((b) => b.type === "para" && !b.hidden).flatMap((b) => [...b.text.matchAll(/\^([^^\n]{1,6})\^/g)].map((m) => m[1])));
     for (const n of blocks) {
       if (n.type !== "note" || !n.ref || n.hidden || !Markup.plain(n.text).startsWith(n.ref)) continue;
-      const p = n.regions[0]?.p ?? n.page;
-      const map = refs.get(p) || refs.set(p, new Map()).get(p);
-      if (map.has(n.ref)) continue;
+      const own = n.regions[0]?.p ?? n.page;
       const plainMark = /^[0-9]/.test(n.ref);
-      const used = blocks.some((b) => b.type === "para" && !b.hidden && (b.regions[0]?.p ?? b.page) === p && (plainMark ? b.text.includes(`^${n.ref}^`) : Markup.plain(b.text).includes(n.ref)));
-      if (used) { map.set(n.ref, n.id); refs.linked.add(n.id); }
+      for (const p of plainMark ? [own] : [own, own - 1]) {
+        const map = refs.get(p) || refs.set(p, new Map()).get(p);
+        if (map.has(n.ref)) break;
+        const used = blocks.some((b) => b.type === "para" && !b.hidden && (b.regions[0]?.p ?? b.page) === p && (plainMark ? b.text.includes(`^${n.ref}^`) : Markup.plain(b.text).includes(n.ref)));
+        if (used) { map.raised = refs.raised; map.set(n.ref, n.id); refs.linked.add(n.id); break; }
+      }
     }
     return refs;
   }

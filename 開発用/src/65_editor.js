@@ -4,38 +4,33 @@ class Editor {
     this.app = app;
     this.selected = null;
     this.drawing = null;
-    this.active = 0;
     this.layout = new PaneLayout();
-    this.pageViews = [0, 1].map((i) => new PageView(this, i));
-    this.listViews = [0, 1].map((i) => new ListView(this, i));
-    this.panes = [
-      new SplitPane("page", this.layout, this.pageViews, (v) => this.openSecond(v, this.listViews, 1)),
-      new SplitPane("list", this.layout, this.listViews, (v) => this.openSecond(v, this.pageViews, 0))
+    this.pageView = new PageView(this);
+    this.listView = new ListView(this);
+    const handle = UI.byId("main-splitter");
+    this.splitter = new Splitter(handle, { box: UI.byId("view-edit"), across: () => true, value: () => this.layout.state.main, change: (v) => this.layout.set({ main: v }) });
+    this.pops = [
+      new PopOut(this, { kind: "page", view: this.pageView, back: (pane) => handle.before(pane) }),
+      new PopOut(this, { kind: "list", view: this.listView, back: (pane) => handle.after(pane) })
     ];
-    this.splitter = new Splitter(UI.byId("main-splitter"), { box: UI.byId("view-edit"), across: () => true, value: () => this.layout.state.main, change: (v) => this.layout.set({ main: v }) });
     this.bindings = [];
     const on = (node, name, fn) => { node.addEventListener(name, fn); this.bindings.push([node, name, fn]); };
     on(UI.byId("btn-add-figure"), "click", () => this.startDraw(null));
     on(UI.byId("btn-add-text"), "click", () => this.addText());
-    on(UI.byId("show-readings"), "change", () => this.listViews.forEach((v) => v.render()));
-    on(UI.byId("fit-whole"), "change", (e) => { this.layout.set({ whole: e.target.checked }); this.renderPages(); });
-    UI.byId("fit-whole").checked = this.layout.state.whole;
-    for (const v of this.pageViews) {
-      on(v.layer, "pointerdown", (e) => this.pointerDown(e, v));
-      on(v.layer, "pointermove", (e) => this.pointerMove(e));
-      on(v.layer, "pointerup", (e) => this.pointerUp(e));
-    }
-    for (const v of this.listViews) {
-      on(v.root, "pointerdown", () => { this.active = v.index; });
-      on(v.list, "click", (e) => this.onClick(e));
-      on(v.list, "focusin", (e) => { this.active = v.index; const c = e.target.closest(".card"); if (c) this.select(c.dataset.id, "list"); });
-      on(v.list, "change", (e) => this.onChange(e));
-      on(v.list, "input", (e) => { if (e.target.matches("textarea")) Editor.fit(e.target); });
-      on(v.list, "dragstart", (e) => this.dragStart(e));
-      on(v.list, "dragover", (e) => this.dragOver(e, v));
-      on(v.list, "drop", (e) => this.dragDrop(e, v));
-      on(v.list, "dragend", () => this.dragEnd());
-    }
+    on(UI.byId("show-readings"), "change", () => this.listView.render());
+    const { layer } = this.pageView;
+    on(layer, "pointerdown", (e) => this.pointerDown(e));
+    on(layer, "pointermove", (e) => this.pointerMove(e));
+    on(layer, "pointerup", (e) => this.pointerUp(e));
+    const { list } = this.listView;
+    on(list, "click", (e) => this.onClick(e));
+    on(list, "focusin", (e) => { const c = e.target.closest(".card"); if (c) this.select(c.dataset.id, "list"); });
+    on(list, "change", (e) => this.onChange(e));
+    on(list, "input", (e) => { if (e.target.matches("textarea")) Editor.fit(e.target); });
+    on(list, "dragstart", (e) => this.dragStart(e));
+    on(list, "dragover", (e) => this.dragOver(e));
+    on(list, "drop", (e) => this.dragDrop(e));
+    on(list, "dragend", () => this.dragEnd());
     on(document, "keydown", (e) => { if (e.key === "Escape" && this.drawing) this.endDraw(); });
     on(UI.byId("token-form"), "submit", (e) => this.saveToken(e));
   }
@@ -43,44 +38,30 @@ class Editor {
     return this.app.doc;
   }
   get page() {
-    return this.activeList.page;
-  }
-  get activeList() {
-    const v = this.listViews[this.active];
-    return v.visible ? v : this.listViews[0];
+    return this.listView.page;
   }
   open() {
-    this.selected = null;
-    this.active = 0;
-    const first = this.doc.blocks.find((b) => !b.hidden)?.page || 0;
-    this.showPage(first);
-    this.showPage(first, 1);
+    this.pageView.setZoom(1);
+    this.showPage(this.doc.blocks.find((b) => !b.hidden)?.page || 0);
   }
-  openSecond(view, others, ahead) {
-    if (!this.doc) return;
-    const mate = others[1];
-    const first = view instanceof PageView ? this.pageViews[0] : this.listViews[0];
-    view.show(mate.visible ? mate.page : this.clamp(first.page + ahead));
+  gather() {
+    for (const p of this.pops) p.close();
   }
   clamp(p) {
     return Math.min(BookDoc.pageCount(this.doc) - 1, Math.max(0, p));
   }
-  shows(page) {
-    return this.listViews.some((v) => v.visible && v.page === page);
-  }
-  showPage(p, index = 0) {
+  showPage(p) {
     if (!this.doc) return;
     const page = this.clamp(p);
     this.selected = null;
     this.endDraw();
-    this.pageViews[index].show(page);
-    this.listViews[index].show(page);
-    for (const v of [...this.pageViews, ...this.listViews]) v.mark(null);
+    this.pageView.show(page);
+    this.listView.show(page);
     UI.byId("btn-add-figure").disabled = !this.app.pdfData;
   }
   renderPages() {
     UI.byId("btn-add-figure").disabled = !this.app.pdfData;
-    for (const v of this.pageViews) v.render();
+    this.pageView.render();
   }
   blocksOn(page) {
     return this.doc.blocks.filter((b) => b.page === page);
@@ -218,22 +199,16 @@ class Editor {
   }
   refresh(focus) {
     if (!this.doc) return;
-    for (const v of this.pageViews) if (v.visible) v.renderLayer();
-    const light = focus?.quiet && !UI.byId("show-readings").checked;
-    for (const v of this.listViews) if (v.visible) light ? v.sync() : v.refresh(focus);
+    this.pageView.renderLayer();
+    if (focus?.quiet && !UI.byId("show-readings").checked) this.listView.sync(); else this.listView.refresh(focus);
   }
-  select(id, from, index = 0) {
+  select(id, from) {
     if (this.selected === id && from !== "page") return;
     this.selected = id;
-    const page = this.doc.blocks.find((b) => b.id === id)?.page;
-    if (from === "page") {
-      const open = this.listViews.filter((v) => v.visible && v.page === page);
-      const view = open.find((v) => v.index === index) || open[0] || this.listViews[0];
-      if (view.page !== page) view.show(page);
-      view.reveal(id);
-    }
-    for (const v of [...this.listViews, ...this.pageViews]) v.mark(id);
-    if (from !== "page") for (const v of this.pageViews) if (v.visible && v.page === page) v.reveal();
+    if (from === "page") this.listView.reveal(id);
+    this.listView.mark(id);
+    this.pageView.mark(id);
+    if (from !== "page") this.pageView.reveal();
   }
   // CHANGES
   onChange(e) {
@@ -328,8 +303,8 @@ class Editor {
   addText() {
     const id = this.app.nextId();
     this.insert({ id, type: "para", page: this.page, regions: [], text: "" });
-    this.select(id, "page", this.activeList.index);
-    this.activeList.cardOf(id)?.querySelector("textarea").focus();
+    this.select(id, "page");
+    this.listView.cardOf(id)?.querySelector("textarea").focus();
   }
   insert(block) {
     const list = [...this.doc.blocks];
@@ -343,7 +318,9 @@ class Editor {
     this.token = { id: b.id, ...btn.dataset };
     UI.byId("token-title").textContent = USER_SETTINGS.text.tokenTitle(btn.dataset.s);
     UI.byId("token-reading").value = btn.dataset.r;
-    UI.byId("token-dialog").showModal();
+    const dialog = UI.byId("token-dialog");
+    btn.ownerDocument.body.append(dialog);
+    dialog.showModal();
     UI.byId("token-reading").select();
   }
   saveToken(e) {
@@ -366,27 +343,27 @@ class Editor {
     e.dataTransfer.setData("text/plain", card.dataset.id);
     e.dataTransfer.setDragImage(card, 10, 10);
   }
-  dropPoint(e, view) {
-    const cards = [...view.list.querySelectorAll(":scope > .card")];
+  dropPoint(e) {
+    const cards = [...this.listView.list.querySelectorAll(":scope > .card")];
     return cards.find((c) => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; }) || null;
   }
-  droppable(view) {
-    return this.dragging && this.doc.blocks.find((b) => b.id === this.dragging)?.page === view.page;
+  droppable() {
+    return this.dragging && this.doc.blocks.find((b) => b.id === this.dragging)?.page === this.page;
   }
   clearDrop() {
-    for (const v of this.listViews) v.list.querySelectorAll(".drop-before, .drop-after").forEach((n) => n.classList.remove("drop-before", "drop-after"));
+    this.listView.list.querySelectorAll(".drop-before, .drop-after").forEach((n) => n.classList.remove("drop-before", "drop-after"));
   }
-  dragOver(e, view) {
-    if (!this.droppable(view)) return;
+  dragOver(e) {
+    if (!this.droppable()) return;
     e.preventDefault();
     this.clearDrop();
-    const c = this.dropPoint(e, view);
-    if (c) c.classList.add("drop-before"); else [...view.list.querySelectorAll(":scope > .card")].pop()?.classList.add("drop-after");
+    const c = this.dropPoint(e);
+    if (c) c.classList.add("drop-before"); else [...this.listView.list.querySelectorAll(":scope > .card")].pop()?.classList.add("drop-after");
   }
-  dragDrop(e, view) {
-    if (!this.droppable(view)) return;
+  dragDrop(e) {
+    if (!this.droppable()) return;
     e.preventDefault();
-    const before = this.dropPoint(e, view)?.dataset.id;
+    const before = this.dropPoint(e)?.dataset.id;
     const id = this.dragging;
     this.dragEnd();
     if (before !== id) this.moveBlock(id, before);
@@ -398,38 +375,35 @@ class Editor {
   // REGION
   startDraw(id) {
     const t = USER_SETTINGS.text;
-    const page = id && this.doc.blocks.find((b) => b.id === id).page;
-    if (id && !this.pageViews.some((v) => v.visible && v.page === page)) this.pageViews[0].show(page);
     this.drawing = { id };
-    for (const v of this.pageViews) v.layer.classList.toggle("drawing", !id || v.page === page);
+    this.pageView.layer.classList.add("drawing");
     UI.byId("draw-note").textContent = id ? t.drawFix : t.drawAdd;
     UI.byId("draw-note").hidden = false;
   }
   endDraw() {
     this.drawing?.box?.remove();
     this.drawing = null;
-    for (const v of this.pageViews) v.layer.classList.remove("drawing");
+    this.pageView.layer.classList.remove("drawing");
     UI.byId("draw-note").hidden = true;
   }
   point(e) {
-    const r = this.drawing.view.layer.getBoundingClientRect();
+    const r = this.pageView.layer.getBoundingClientRect();
     const c = (v) => Math.min(1, Math.max(0, v));
     return { x: c((e.clientX - r.left) / r.width), y: c((e.clientY - r.top) / r.height) };
   }
-  pointerDown(e, view) {
+  pointerDown(e) {
+    const { layer } = this.pageView;
     if (!this.drawing) {
-      const hits = [...view.layer.querySelectorAll(".region")].filter((n) => { const r = n.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+      const hits = [...layer.querySelectorAll(".region")].filter((n) => { const r = n.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
       const top = hits.sort((a, b) => a.offsetWidth * a.offsetHeight - b.offsetWidth * b.offsetHeight)[0];
-      if (top) this.select(top.dataset.id, "page", view.index);
+      if (top) { this.select(top.dataset.id, "page"); this.app.output.follow(top.dataset.id); }
       return;
     }
-    if (!view.layer.classList.contains("drawing")) return;
     e.preventDefault();
-    view.layer.setPointerCapture(e.pointerId);
-    this.drawing.view = view;
+    layer.setPointerCapture(e.pointerId);
     this.drawing.start = this.point(e);
     this.drawing.box = UI.el("div", "rubber");
-    view.layer.append(this.drawing.box);
+    layer.append(this.drawing.box);
   }
   pointerMove(e) {
     if (!this.drawing?.start) return;
@@ -439,12 +413,12 @@ class Editor {
   rectTo(e) {
     const a = this.drawing.start;
     const b = this.point(e);
-    return { p: this.drawing.view.page, x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+    return { p: this.pageView.page, x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
   }
   async pointerUp(e) {
     if (!this.drawing?.start) return;
     const r = this.rectTo(e);
-    const { id, view } = this.drawing;
+    const { id } = this.drawing;
     this.endDraw();
     if (r.w < USER_SETTINGS.figure.minDrag || r.h < USER_SETTINGS.figure.minDrag) return;
     const asset = await this.addAsset(r);
@@ -452,7 +426,7 @@ class Editor {
     else {
       const fresh = this.app.nextId();
       this.insert({ id: fresh, type: "figure", page: r.p, regions: [r], asset });
-      this.select(fresh, "page", view.index);
+      this.select(fresh, "page");
     }
   }
   async addAsset(r) {
@@ -466,7 +440,7 @@ class Editor {
   }
   destroy() {
     this.splitter.destroy();
-    for (const x of [...this.panes, ...this.pageViews, ...this.listViews]) x.destroy();
+    for (const x of [...this.pops, this.pageView, this.listView]) x.destroy();
     for (const [node, name, fn] of this.bindings) node.removeEventListener(name, fn);
   }
 }
@@ -571,6 +545,10 @@ class OutputPanel {
     on(UI.byId("preview-close"), "click", () => this.close());
     on(UI.byId("preview-width"), "click", (e) => { const b = e.target.closest("button"); if (b) this.setWidth(b.dataset.width); });
     on(document, "keydown", (e) => { if (e.key === "Escape") this.close(); });
+    on(UI.byId("preview-side"), "click", (e) => { const b = e.target.closest("button"); if (b) this.setSide(b.dataset.side === "on"); });
+    const { layout } = app.editor;
+    this.splitter = new Splitter(UI.byId("preview-splitter"), { box: UI.byId("preview-body"), across: () => true, value: () => layout.state.compare, change: (v) => layout.set({ compare: v }) });
+    this.arrange();
     on(UI.byId("btn-export"), "click", () => this.open());
     on(UI.byId("export-split"), "change", () => this.renderSplit());
     on(UI.byId("export-run"), "click", () => this.export());
@@ -580,9 +558,60 @@ class OutputPanel {
     UI.byId("preview-frame").style.width = w ? `${w}px` : "100%";
     for (const b of UI.byId("preview-width").children) b.setAttribute("aria-pressed", String(b.dataset.width === kind));
   }
+  // PAGE AND PREVIEW SIDE BY SIDE
+  setSide(on) {
+    const { editor } = this.app;
+    editor.layout.set({ side: on });
+    this.arrange();
+    if (on) { editor.pageView.setZoom(1); this.track(); }
+  }
+  arrange() {
+    const { layout, pageView } = this.app.editor;
+    const on = layout.state.side && UI.byId("preview-dialog").open;
+    const pane = UI.byId("pane-page");
+    const here = pane.ownerDocument === document;
+    const slot = UI.byId("preview-page");
+    if (here && on !== slot.contains(pane)) {
+      if (on) slot.append(pane); else UI.byId("main-splitter").before(pane);
+      pageView.watch();
+    }
+    UI.byId("preview-body").classList.toggle("side", on && here);
+    for (const b of UI.byId("preview-side").children) b.setAttribute("aria-pressed", String((b.dataset.side === "on") === layout.state.side));
+  }
+  get book() {
+    return UI.byId("preview-dialog").open && this.app.editor.layout.state.side ? UI.byId("preview-frame").contentDocument : null;
+  }
+  follow(id) {
+    const node = this.book?.getElementById(id);
+    if (!node) return;
+    this.still = Date.now() + USER_SETTINGS.compareMs.still;
+    node.scrollIntoView();
+  }
+  followPage(page) {
+    const first = this.app.doc.blocks.find((b) => b.page === page && !b.hidden);
+    if (first) this.follow(first.id);
+  }
+  onScroll() {
+    if (Date.now() < this.still) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.track(), USER_SETTINGS.compareMs.track);
+  }
+  track() {
+    const { book } = this;
+    const { doc, editor } = this.app;
+    if (!book || !doc) return;
+    const edge = USER_SETTINGS.compareMs.edge;
+    const now = doc.blocks.find((b) => { const n = !b.hidden && book.getElementById(b.id); return n && n.getBoundingClientRect().bottom > edge; });
+    if (!now) return;
+    if (now.page !== editor.page) editor.showPage(now.page);
+    editor.pageView.mark(now.id);
+  }
   close() {
     if (!UI.byId("preview-dialog").open) return;
+    clearTimeout(this.timer);
     UI.byId("preview-dialog").close();
+    this.arrange();
+    UI.byId("preview-frame").onload = null;
     UI.byId("preview-frame").removeAttribute("srcdoc");
     document.body.classList.remove("previewing");
     this.app.renderSteps();
@@ -599,9 +628,15 @@ class OutputPanel {
       const near = app.doc.blocks.find((b) => b.page >= app.editor.page && !b.hidden);
       const html = this.build(app.doc);
       const frame = UI.byId("preview-frame");
-      frame.onload = () => { if (near) frame.contentDocument?.getElementById(near.id)?.scrollIntoView(); };
+      frame.onload = () => {
+        if (near) frame.contentDocument?.getElementById(near.id)?.scrollIntoView();
+        frame.contentWindow.addEventListener("scroll", () => this.onScroll(), { passive: true });
+        this.track();
+      };
       frame.srcdoc = html;
       UI.byId("preview-dialog").show();
+      this.arrange();
+      if (app.editor.layout.state.side) app.editor.pageView.setZoom(1);
       document.body.classList.add("previewing");
       app.renderSteps();
     });
@@ -645,6 +680,8 @@ class OutputPanel {
     this.app.notice(t.exported(parts.length));
   }
   destroy() {
+    clearTimeout(this.timer);
+    this.splitter.destroy();
     for (const [node, name, fn] of this.bindings) node.removeEventListener(name, fn);
   }
 }

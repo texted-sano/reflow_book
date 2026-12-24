@@ -193,7 +193,7 @@ class PdfReader {
     if (prev) { prev.cancel(); await prev.promise.catch(() => {}); }
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
-    const task = page.render({ canvasContext: canvas.getContext("2d"), viewport });
+    const task = page.render({ canvasContext: canvas.getContext("2d"), viewport, intent: document.hidden ? "print" : "display" });
     this.renderTasks.set(canvas, task);
     try {
       await task.promise;

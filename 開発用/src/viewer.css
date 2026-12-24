@@ -56,11 +56,15 @@ button, select, input { font: inherit; color: inherit; }
 #book h4 { font-size: 1.12em; }
 #book p { margin: 0 0 .9em; }
 #book > p { text-indent: 1em; }
-.note { margin: 18px 0; padding: 12px 14px; border-radius: 10px; background: var(--note); font-size: .9em; }
+.note { margin: 2.4em 0; padding: 12px 14px; border-radius: 10px; background: var(--note); font-size: .9em; }
 .note p, .box p:last-child { margin-bottom: 0 !important; }
-.box { margin: 22px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+.note + .note { margin-top: -1.4em; }
+.note .lead + p { margin-top: .3em; }
+.note.head { border-radius: 10px 10px 0 0; padding-bottom: 0; }
+.note.head + .note { margin-top: -2.4em; border-radius: 0 0 10px 10px; }
+.box { margin: 2.2em 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
 .box h4 { margin-top: .2em !important; }
-figure { margin: 1.4em 0; }
+figure { margin: 2.2em 0; }
 figure img { display: block; height: auto; margin: 0 auto; background: #ffffff; border-radius: 4px; }
 .inv.invfig figure img { filter: invert(1) hue-rotate(180deg); }
 figcaption { margin-top: .5em; font-size: .9em; color: var(--muted); }

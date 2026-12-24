@@ -176,12 +176,18 @@ class App {
     const input = UI.byId("file-input");
     let depth = 0;
     const on = (node, name, fn) => { node.addEventListener(name, fn); this.bindings.push([node, name, fn]); };
+    const both = (name, fn) => { on(document, name, fn); this.shared.push([name, fn]); };
     this.bindings = [];
-    on(document, "click", (e) => e.target.closest?.("[data-close]")?.closest("dialog").close());
+    this.shared = [];
+    both("click", (e) => e.target.closest?.("[data-close]")?.closest("dialog").close());
     on(input, "change", () => { const f = input.files[0]; input.value = ""; if (f) this.openFile(f); });
     on(UI.byId("btn-pick"), "click", () => input.click());
     on(UI.byId("btn-open"), "click", () => input.click());
-    on(UI.byId("view-edit"), "click", (e) => { if (e.target.closest("[data-link-pdf]")) input.click(); });
+    both("click", (e) => {
+      if (!e.target.closest?.("[data-link-pdf]")) return;
+      e.target.ownerDocument.body.append(input);
+      input.click();
+    });
     on(UI.byId("step-open"), "click", () => { this.output.close(); this.showStart(); });
     on(UI.byId("step-edit"), "click", () => { if (this.doc && UI.byId("view-edit").hidden) this.showEdit(); });
     on(UI.byId("btn-undo"), "click", () => this.move(this.undoStack, this.redoStack, USER_SETTINGS.text.undone));
@@ -189,8 +195,8 @@ class App {
     on(UI.byId("doc-title"), "change", (e) => this.update({ title: e.target.value.trim() || this.doc.title }));
     on(document, "dragenter", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { depth++; UI.byId("drop-cover").hidden = false; } });
     on(document, "dragleave", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files") && --depth <= 0) { depth = 0; UI.byId("drop-cover").hidden = true; } });
-    on(document, "dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); });
-    on(document, "drop", (e) => {
+    both("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); });
+    both("drop", (e) => {
       const f = e.dataTransfer?.files?.[0];
       if (!f) return;
       e.preventDefault();
@@ -198,7 +204,7 @@ class App {
       UI.byId("drop-cover").hidden = true;
       this.openFile(f);
     });
-    on(document, "keydown", (e) => {
+    both("keydown", (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || /^(TEXTAREA|INPUT)$/.test(e.target.tagName) || !this.doc) return;
       const k = e.key.toLowerCase();
       if (k === "z" && !e.shiftKey) { e.preventDefault(); UI.byId("btn-undo").click(); }
@@ -210,6 +216,9 @@ class App {
       if (b.dataset.act === "remove") this.save.remove(b.dataset.id).then(() => this.renderResume()); else this.resume(b.dataset.id);
     });
   }
+  listen(doc) {
+    for (const [name, fn] of this.shared) doc.addEventListener(name, fn);
+  }
   notice(text, bad = false) {
     const n = UI.byId("notice");
     n.textContent = text;
@@ -219,6 +228,7 @@ class App {
     if (text && !bad) this.noticeTimer = setTimeout(() => { n.hidden = true; }, USER_SETTINGS.editor.noticeMs);
   }
   showStart() {
+    this.editor.gather();
     UI.byId("view-start").hidden = false;
     UI.byId("view-edit").hidden = true;
     for (const n of document.querySelectorAll("[data-edit]")) n.hidden = true;
@@ -415,7 +425,7 @@ class App {
     this.doc = from.pop();
     const old = new Set(before.blocks);
     const changed = this.doc.blocks.find((b) => !old.has(b)) || before.blocks.find((b) => !this.doc.blocks.includes(b));
-    if (changed && !this.editor.shows(changed.page)) this.editor.showPage(changed.page);
+    if (changed && changed.page !== this.editor.page) this.editor.showPage(changed.page);
     this.afterChange();
     this.notice(message);
   }

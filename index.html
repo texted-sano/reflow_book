@@ -100,16 +100,25 @@ body.previewing .edit-only { display: none; }
 #resume-list button:first-child:hover { background: var(--control); }
 #resume-list .muted { font-size: var(--fs-s); white-space: nowrap; }
 /* ===== PANES ===== */
-#view-edit { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, var(--first, 50fr)) 6px minmax(0, var(--second, 50fr)); background: var(--surface); }
+#view-edit { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, var(--first, 50fr)) 6px minmax(0, var(--second, 50fr)); background: var(--surface); }
+#view-edit.single { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+#view-edit.single > .splitter { display: none; }
+#away p { display: flex; align-items: center; gap: 12px; margin: 0; padding: 6px 12px; background: var(--primary-soft); border-bottom: 1px solid var(--line); font-size: var(--fs-s); }
+#away button { min-height: 28px; background: var(--surface); font-size: var(--fs-s); }
+.popout > .pane { flex: 1; }
 .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
 .area-bar { flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 44px; padding: 4px 8px 4px 12px; background: var(--section-head); border-bottom: 1px solid var(--line); }
 .area-title { font-weight: 600; white-space: nowrap; }
 .area-bar button:not(.seg button) { min-height: 28px; padding: 0 10px; font-size: var(--fs-s); }
 .bar-label { font-size: var(--fs-s); font-weight: 500; color: var(--muted); }
-.views { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-.views[data-mode="cols"] { grid-template-columns: minmax(0, var(--first)) 6px minmax(0, var(--second)); }
-.views[data-mode="rows"] { grid-template-rows: minmax(0, var(--first)) 10px minmax(0, var(--second)); }
-.view { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.zoom { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-s); background: var(--control); }
+.area-bar .zoom button { min-height: 26px; border-radius: 8px; background: transparent; }
+.area-bar .zoom button:hover:not(:disabled) { background: var(--control-hover); }
+.area-bar .zoom #fit-whole { margin-left: 4px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
+.zoom input { width: 96px; margin: 0; accent-color: var(--primary); }
+.zoom output { min-width: 3.1em; font-family: var(--num-font); font-size: var(--fs-s); font-variant-numeric: tabular-nums; text-align: right; }
+.area-bar .zoom :is(#zoom-out, #zoom-in) { width: 28px; min-width: 0; padding: 0; font-size: 15px; }
+.view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
 .view-bar { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 3px 10px; background: var(--control); border-bottom: 1px solid var(--line-strong); }
 .view-bar select { min-width: 0; flex: 0 1 auto; }
 .view-bar button { min-width: 34px; min-height: 28px; }
@@ -119,11 +128,8 @@ body.previewing .edit-only { display: none; }
 .splitter:hover::before, .splitter.active::before, .splitter:focus-visible::before { background: var(--accent); }
 .splitter:hover, .splitter.active, .splitter:focus-visible { background: var(--line-strong); outline: none; }
 .splitter:is(:hover, .active, :focus-visible)::before { background: var(--accent); }
-.views[data-mode="rows"] > .splitter { cursor: row-resize; background: var(--control); border-bottom: 1px solid var(--line); }
-.views[data-mode="rows"] > .splitter::before { width: 56px; height: 4px; }
-.views[data-mode="rows"] > .splitter::after { inset: -2px 0; }
 /* ===== PAGE ===== */
-.page-pane { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; background: var(--bg); }
+.page-pane { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 16px; display: flex; background: var(--bg); }
 .page-frame { position: relative; flex: none; margin: auto; background: #ffffff; box-shadow: 0 0 0 1px var(--line-strong); }
 .page-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .page-layer { position: absolute; inset: 0; cursor: pointer; }
@@ -141,7 +147,7 @@ body.previewing .edit-only { display: none; }
 .page-none { margin: auto; display: grid; justify-items: center; gap: 12px; padding: 24px 16px; text-align: center; }
 .page-none p { margin: 0; }
 /* ===== CARDS ===== */
-.block-pane { flex: 1; min-height: 0; overflow: auto; }
+.block-pane { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 .block-list { display: grid; }
 .block-list > .muted { padding: 14px; margin: 0; }
 .card { --c: var(--c-para); min-width: 0; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
@@ -203,7 +209,13 @@ td.num { text-align: right; }
 .example b { color: var(--primary); }
 #preview-dialog { position: fixed; inset: var(--topbar-h) 0 0 0; z-index: 15; width: auto; height: auto; max-width: none; max-height: none; margin: 0; border-radius: 0; box-shadow: none; }
 #preview-dialog[open] { display: flex; flex-direction: column; }
-#preview-area { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--bg); }
+#preview-body { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+#preview-body:not(.side) > :not(#preview-area) { display: none; }
+#preview-body.side { grid-template-columns: minmax(0, var(--first, 50fr)) 6px minmax(0, var(--second, 50fr)); }
+#preview-page { min-width: 0; min-height: 0; display: flex; }
+#preview-page > .pane { flex: 1; }
+#preview-page #btn-add-figure { display: none; }
+#preview-area { min-width: 0; min-height: 0; display: flex; justify-content: center; background: var(--bg); }
 #preview-frame { max-width: 100%; height: 100%; border: 0; background: #ffffff; }
 #export-checks { margin: 0 0 14px; padding-left: 1.3em; }
 .range { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
@@ -219,9 +231,8 @@ td.num { text-align: right; }
 #busy progress:indeterminate { appearance: auto; }
 #drop-cover p { padding: 24px 40px; background: var(--surface); border: 2px solid var(--accent); font-size: 20px; font-weight: 700; pointer-events: none; }
 /* ===== NARROW ===== */
-@container (max-width: 560px) { .area-bar .wide-only { display: none; } }
 @media (max-width: 1180px) { .steps { gap: 20px; margin-right: 4px; } .steps button .step-name { display: none; } .steps button { padding: 0 7px; } .steps button[aria-current="step"] .step-name { display: inline; } .steps button[aria-current="step"] { padding-right: 14px; } }
-@media (max-width: 900px) { #view-edit { grid-template-columns: 1fr; grid-template-rows: 40vh minmax(0, 1fr); } #main-splitter { display: none; } .topbar { height: auto; min-height: var(--topbar-h); flex-wrap: wrap; padding: 6px 12px; } #preview-dialog { inset: 0; } }
+@media (max-width: 900px) { #view-edit:not(.single) { grid-template-columns: 1fr; grid-template-rows: 40vh minmax(0, 1fr); } #main-splitter { display: none; } .topbar { height: auto; min-height: var(--topbar-h); flex-wrap: wrap; padding: 6px 12px; } #preview-dialog { inset: 0; } }
 </style>
 </head>
 <body>
@@ -247,15 +258,16 @@ td.num { text-align: right; }
 <section id="resume" class="panel" hidden><h2 class="psec-title">前回の続き<span class="bar-label">このブラウザーの自動保存</span></h2><ul id="resume-list"></ul></section>
 </main>
 <main id="view-edit" hidden>
-<section class="pane" aria-label="元の紙面">
-<div class="area-bar"><span class="area-title">元の紙面</span><button id="btn-add-figure" type="button">範囲を選んで図を足す</button><span class="spacer"></span><label class="switch"><input id="fit-whole" type="checkbox">全体表示</label><span class="bar-label wide-only">分割</span><div class="seg" id="page-split" role="group" aria-label="紙面の分割"><button type="button" data-mode="">なし</button><button type="button" data-mode="rows">上下</button><button type="button" data-mode="cols">左右</button></div></div>
+<div id="away" hidden><p id="away-page" hidden><span>「元の紙面」を別ウィンドウに表示しています。</span><button type="button">元の画面に戻す</button></p><p id="away-list" hidden><span>「上から読む順番」を別ウィンドウに表示しています。</span><button type="button">元の画面に戻す</button></p></div>
+<section class="pane" id="pane-page" aria-label="元の紙面">
+<div class="area-bar"><span class="area-title">元の紙面</span><button id="btn-add-figure" type="button">範囲を選んで図を足す</button><span class="spacer"></span><div class="zoom" role="group" aria-label="紙面の拡大と縮小"><button id="zoom-out" type="button" aria-label="縮小">−</button><input id="zoom-range" type="range" step="5" aria-label="紙面の大きさ"><button id="zoom-in" type="button" aria-label="拡大">＋</button><output id="zoom-value"></output><button id="fit-whole" type="button">全体表示</button></div><button id="pop-page" type="button">別ウィンドウで開く</button></div>
 <p id="draw-note" role="status" hidden></p>
-<div class="views" id="page-views"></div>
+<div class="view" id="page-view"></div>
 </section>
 <div class="splitter" id="main-splitter" role="separator" tabindex="0" title="ドラッグで左右の幅を変える（ダブルクリックで元に戻す）"></div>
-<section class="pane" aria-label="読む順番と内容">
-<div class="area-bar"><span class="area-title">上から読む順番</span><button id="btn-add-text" type="button">文章を足す</button><span class="spacer"></span><label class="switch"><input id="show-readings" type="checkbox">漢字の読み</label><span class="bar-label wide-only">分割</span><div class="seg" id="list-split" role="group" aria-label="内容の分割"><button type="button" data-mode="">なし</button><button type="button" data-mode="rows">上下</button><button type="button" data-mode="cols">左右</button></div></div>
-<div class="views" id="list-views"></div>
+<section class="pane" id="pane-list" aria-label="読む順番と内容">
+<div class="area-bar"><span class="area-title">上から読む順番</span><button id="btn-add-text" type="button">文章を足す</button><span class="spacer"></span><label class="switch"><input id="show-readings" type="checkbox">漢字の読み</label><button id="pop-list" type="button">別ウィンドウで開く</button></div>
+<div class="view" id="list-view"></div>
 </section>
 </main>
 <input id="file-input" type="file" accept=".pdf,.html,.htm,application/pdf,text/html" hidden>
@@ -264,7 +276,7 @@ td.num { text-align: right; }
 <dialog id="range-dialog" aria-labelledby="range-title"><form method="dialog"><div class="dlg-head"><h2 id="range-title">変換するページ</h2></div><div class="dlg-body"><p id="range-note"></p><div class="range"><input id="range-from" type="number" min="1" aria-label="最初のページ"><span>から</span><input id="range-to" type="number" min="1" aria-label="最後のページ"><span>まで</span></div><p id="range-error" role="alert"></p></div><div class="dialog-foot"><button type="button" data-close>やめる</button><button class="primary" value="ok">変換する</button></div></form></dialog>
 <dialog id="token-dialog" aria-labelledby="token-title"><form id="token-form" method="dialog"><div class="dlg-head"><h2 id="token-title"></h2></div><div class="dlg-body"><input id="token-reading" type="text" aria-label="読み" autocomplete="off"></div><div class="dialog-foot"><button type="button" data-close>やめる</button><button value="one">ここだけ直す</button><button class="primary" value="all">同じことばをすべて直す</button></div></form></dialog>
 <dialog id="word-dialog" aria-labelledby="word-title"><div class="dlg-head"><h2 id="word-title">読みの一覧</h2><select id="word-filter" aria-label="表示することば"><option value="check">注意が必要なことば</option><option value="all">すべて</option><option value="fixed">直したことば</option></select><input id="word-search" type="search" placeholder="ことばや読みで探す" aria-label="ことばや読みで探す"><span id="word-count" class="bar-label"></span><span class="spacer"></span><button type="button" data-close>閉じる</button></div><p class="dlg-note">ここで直すと、同じことばの読みがすべて変わります。1か所だけ直すときは、例文を選んで移動し、「漢字の読み」を表示して直します。</p><div class="word-scroll"><table><thead><tr><th>ことば</th><th>読み</th><th>回数</th><th>例文</th></tr></thead><tbody id="word-body"></tbody></table><p id="word-note" class="dlg-note"></p></div></dialog>
-<dialog id="preview-dialog" aria-labelledby="preview-title"><div class="area-bar"><h2 id="preview-title" class="area-title" style="margin:0;font-size:inherit">プレビュー</h2><span class="spacer"></span><span class="bar-label">画面の幅</span><div class="seg" id="preview-width" role="group" aria-label="画面の幅"><button type="button" data-width="full" aria-pressed="true">画面いっぱい</button><button type="button" data-width="tablet" aria-pressed="false">タブレット</button><button type="button" data-width="phone" aria-pressed="false">スマホ</button></div><button id="preview-close" type="button">編集に戻る</button></div><div id="preview-area"><iframe id="preview-frame" title="出力するHTMLのプレビュー" style="width:100%"></iframe></div></dialog>
+<dialog id="preview-dialog" aria-labelledby="preview-title"><div class="area-bar"><h2 id="preview-title" class="area-title" style="margin:0;font-size:inherit">プレビュー</h2><span class="spacer"></span><div class="seg" id="preview-side" role="group" aria-label="並べ方"><button type="button" data-side="off">プレビューだけ</button><button type="button" data-side="on">紙面と並べる</button></div><span class="bar-label">画面の幅</span><div class="seg" id="preview-width" role="group" aria-label="画面の幅"><button type="button" data-width="full" aria-pressed="true">画面いっぱい</button><button type="button" data-width="tablet" aria-pressed="false">タブレット</button><button type="button" data-width="phone" aria-pressed="false">スマホ</button></div><button id="preview-close" type="button">編集に戻る</button></div><div id="preview-body"><div id="preview-page"></div><div class="splitter" id="preview-splitter" role="separator" tabindex="0" title="ドラッグで左右の幅を変える（ダブルクリックで元に戻す）"></div><div id="preview-area"><iframe id="preview-frame" title="出力するHTMLのプレビュー" style="width:100%"></iframe></div></div></dialog>
 <dialog id="export-dialog" aria-labelledby="export-title"><div class="dlg-head"><h2 id="export-title">HTMLを書き出す</h2></div><div class="dlg-body"><ul id="export-checks"></ul><label class="field"><span>分け方</span><select id="export-split"><option value="0">1つのHTMLにまとめる</option><option value="1">見出し（大）ごとに分ける</option><option value="2">見出し（中）ごとに分ける</option></select></label><p id="export-count" class="muted" style="margin:6px 0 0"></p></div><form method="dialog" class="dialog-foot"><button type="button" data-close>やめる</button><button id="export-run" type="button" class="primary">書き出す</button></form></dialog>
 <template id="viewer-bar">
 <aside id="side" aria-label="表示と読み上げ">
@@ -338,11 +350,15 @@ button, select, input { font: inherit; color: inherit; }
 #book h4 { font-size: 1.12em; }
 #book p { margin: 0 0 .9em; }
 #book > p { text-indent: 1em; }
-.note { margin: 18px 0; padding: 12px 14px; border-radius: 10px; background: var(--note); font-size: .9em; }
+.note { margin: 2.4em 0; padding: 12px 14px; border-radius: 10px; background: var(--note); font-size: .9em; }
 .note p, .box p:last-child { margin-bottom: 0 !important; }
-.box { margin: 22px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+.note + .note { margin-top: -1.4em; }
+.note .lead + p { margin-top: .3em; }
+.note.head { border-radius: 10px 10px 0 0; padding-bottom: 0; }
+.note.head + .note { margin-top: -2.4em; border-radius: 0 0 10px 10px; }
+.box { margin: 2.2em 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
 .box h4 { margin-top: .2em !important; }
-figure { margin: 1.4em 0; }
+figure { margin: 2.2em 0; }
 figure img { display: block; height: auto; margin: 0 auto; background: #ffffff; border-radius: 4px; }
 .inv.invfig figure img { filter: invert(1) hue-rotate(180deg); }
 figcaption { margin-top: .5em; font-size: .9em; color: var(--muted); }
@@ -470,6 +486,12 @@ rt { font-size: .5em; }
         list.append(li);
       }
       el("toc").hidden = !list.children.length;
+      if (location.protocol === "about:") document.addEventListener("click", (e) => {
+        const a = e.target.closest('a[href^="#"]');
+        if (!a) return;
+        e.preventDefault();
+        el(a.getAttribute("href").slice(1))?.scrollIntoView();
+      });
       document.addEventListener("keydown", (e) => { if (e.key === "Escape" && narrow() && display.state.side) display.set({ side: false }); });
     }
   }
@@ -701,6 +723,11 @@ const USER_SETTINGS = {
   refBadge: /^(?:[0-9０-９]{1,2}|[❶-❿①-⑳⓫-⓴➊-➓])$/,
   sentenceEnd: /[。？！?!]$/,
   axisLabel: /^[0-9０-９,，.．％%℃㎜万億兆千百円人年度件月°\s　+\-－~〜～()（）]{1,10}$/,
+  arrowOnly: /^[▲▼▶◀△▽←→↑↓↖↗↘↙⬆⬇\s　]*$/,
+  symbolFont: /abacus|dingbat|wingding/i,
+  termMark: "用語",
+  termTitle: /^用語(?:解説)?$/,
+  termLead: /^(\*\*(?!Q\*\*)(?:(?!\*\*).){2,}\*\*(?:（[^）]*）)?)[\s　]+(\S.*)$/,
   sectionPage: /^[0-9]{1,4}[-‐–−][0-9]{1,3}$/,
   yearHead: /^[0-9０-９]{3,4}年?$/,
   tightChar: /[、。，．（）「」➡]/,
@@ -725,7 +752,7 @@ const USER_SETTINGS = {
     bandTop: 0.09, bandBottom: 0.16, furnitureSize: 1.6,
     headLines: 3, headChars: 60, headRatio: 1.14, headSame: 0.97, headStep: 1.12, gothic: /goth|gothic|ゴシック|shingo|mgo|midashigo|ud.?go|jun|sans|kakug|futogo|gbb|go(?:pro|std|pr6)/i,
     spreadRatio: 1.15, captionMax: 0.97, captionChars: 260, captionSpan: 0.45, captionGap: 1.4, captionAbove: 0.6, captionSide: 1.6, captionBeside: 0.8, captionBonus: 0.8, captionBlocks: 2,
-    innerText: 400, titleBand: 0.03, inColumn: 0.6, figurePad: 1.5, indentMin: 0.6, shortEnd: 1.4, hangShare: 0.5, listWidth: 12, listShort: 0.35, flowShare: 0.4, cutSlack: 0.3
+    innerText: 400, titleBand: 0.03, inColumn: 0.6, figurePad: 1.5, indentMin: 0.6, shortEnd: 1.4, hangShare: 0.5, listWidth: 12, listShort: 0.35, titleSize: 1.45, titleLead: 0.87, bubbleHeight: 0.13, bubbleText: 0.28, besideGap: 3, adoptGap: 1.6, besideChars: 120, captionPull: 0.02, flowShare: 0.4, cutSlack: 0.3
   },
   yomi: {
     cacheMax: 4000,
@@ -775,8 +802,11 @@ const USER_SETTINGS = {
 
   convertAskPages: 60,
   figure: { scale: 2.6, maxPx: 1800, quality: 0.86, type: "image/webp", showScale: 1.7, minDrag: 0.01 },
-  editor: { pageScaleMin: 0.2, pageScaleMax: 3, pagePad: 16, resizeMs: 150, thumbMax: 220, exampleSpan: 12, wordsShown: 300, noticeMs: 6000 },
+  editor: { pageScaleMin: 0.1, pagePad: 16, resizeMs: 150, thumbMax: 220, exampleSpan: 12, wordsShown: 300, noticeMs: 6000 },
   layoutView: { key: "reflowbook-layout", min: 0.15, step: 0.02 },
+  zoom: { min: 0.5, max: 5, step: 0.25 },
+  popOut: { width: 0.5, height: 0.9 },
+  compareMs: { still: 500, track: 80, edge: 60 },
   historyLimit: 200,
   autoSave: { db: "textbook-reflow", works: "works", files: "files", delayMs: 1200, keep: 5 },
   previewWidths: { phone: 390, tablet: 820 },
@@ -814,7 +844,10 @@ const USER_SETTINGS = {
     nextPage: "次のページ",
     choosePage: "ページ",
     openPdf: "元のPDFを開く",
-    splitterTitle: "ドラッグで表示の大きさを変える（ダブルクリックで元に戻す）",
+    panes: { page: "元の紙面", list: "上から読む順番" },
+    popOut: "別ウィンドウで開く",
+    popIn: "元の画面に戻す",
+    errPopUp: "別ウィンドウを開けませんでした。ブラウザーのアドレス欄で、このアプリのポップアップを許可してください。",
     noPdf: "元のPDFを開くと、紙面と見比べながら編集できます。",
     emptyPage: "このページには、出力する内容がありません。",
     hiddenCount: (n) => `隠した内容（${n}件）`,
@@ -843,8 +876,10 @@ const USER_SETTINGS = {
 
 // ===== TEXT =====
 const UI = {
+  docs: new Set([document]),
   byId(id) {
-    return document.getElementById(id);
+    for (const d of UI.docs) { const n = d.getElementById(id); if (n) return n; }
+    return null;
   },
   el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -1163,7 +1198,7 @@ class PdfReader {
     if (prev) { prev.cancel(); await prev.promise.catch(() => {}); }
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
-    const task = page.render({ canvasContext: canvas.getContext("2d"), viewport });
+    const task = page.render({ canvasContext: canvas.getContext("2d"), viewport, intent: document.hidden ? "print" : "display" });
     this.renderTasks.set(canvas, task);
     try {
       await task.promise;
@@ -1420,7 +1455,7 @@ class LineBuilder {
     const badge = USER_SETTINGS.refBadge.test(m.s.trim());
     const prev = chars[at - 1];
     const gap = prev?.sup && (badge || prev.badge) ? [{ c: " ", x: m.x, w: 0, keep: true }] : [];
-    chars.splice(at, 0, ...gap, ...[...m.s.trim()].map((c) => ({ c, x: m.x, w: 0, b: false, sup: true, badge, size: m.size })));
+    chars.splice(at, 0, ...gap, ...[...m.s.trim()].map((c) => ({ c, x: m.x, w: 0, b: false, sup: true, badge, away: m.away, size: m.size })));
   }
   static attachRuby(l, all) {
     const cfg = USER_SETTINGS.ruby;
@@ -1813,6 +1848,7 @@ class PageAnalyzer {
       const sketch = parts.length > 1 && !finder.isPanel(b) && own.filter((l) => l.marked).length < 2 && own.length >= said.length * c.diagramParts && inner.length + parts.length >= c.diagramParts;
       if (!hasTable && mean < c.diagramText && (sketch || (!said.length && inner.length >= c.diagramParts))) { this.figures.push({ x: b.x, y: b.y, w: b.w, h: b.h, diagram: true }); continue; }
       if (own.length === 1 && text.length <= c.labelMax) { if (outer) b.label = true; continue; }
+      b.nested = inner;
       if (!outer || !kept.length) kept.push(b);
     }
     this.boxes = kept.filter((b) => !this.figures.some((f) => Rect.contains(f, b, 2)) && !kept.some((o) => o !== b && Rect.contains(o, b, 1)));
@@ -1824,13 +1860,18 @@ class PageAnalyzer {
   }
   cleanMarks(items) {
     const c = this.cfg;
+    for (const it of items) if (/^■[0-9０-９]{1,2}$/.test(it.s.trim())) Object.assign(it, { s: it.s.trim().slice(1), badge: true });
+    for (const it of items) if (/^[⓵-⓾]$/.test(it.s.trim())) Object.assign(it, { s: String(it.s.trim().charCodeAt(0) - 0x24f4), badge: true });
+    for (const it of items) if (it.ruby && items.some((o) => o !== it && !o.ruby && o.font === it.font && Math.abs(o.size - it.size) < 0.1 && Math.abs(o.base - it.base) < 0.5 && Math.abs(o.x + o.w - it.x) < it.size * c.supGap)) it.ruby = false;
     const same = (a, b) => Math.abs(a.base - b.base) < a.size * c.sameBase;
     const badge = (it) => /^[0-9０-９]{1,2}$/.test(it.s.trim());
     const plates = items.filter((it) => it.s === "■" && items.some((o) => o !== it && badge(o) && same(it, o) && Rect.spanX(it, o) > o.w * c.supInside));
     for (const p of plates) for (const o of items) if (badge(o) && same(p, o) && Rect.spanX(p, o) > o.w * c.supInside) o.badge = true;
     const kept = items.filter((it) => !plates.includes(it));
     const near = (it, o) => o !== it && badge(o) && o.font !== it.font && same(it, o) && Math.abs(o.x - it.x - it.w) < it.size * c.supGap;
-    return kept.filter((it) => !(/^[A-Za-z0-9]$/.test(it.s) && !it.badge && kept.some((o) => near(it, o))));
+    const arrows = kept.filter((it) => /^[A-Za-z0-9]$/.test(it.s) && !it.badge && (USER_SETTINGS.symbolFont.test(it.font) || kept.some((o) => near(it, o))));
+    for (const o of kept) if (arrows.some((it) => USER_SETTINGS.symbolFont.test(it.font) && near(it, o))) o.badge = true;
+    return kept.filter((it) => !arrows.includes(it) && !(it.s === "■" && arrows.some((o) => same(it, o) && Rect.spanX(it, o) > o.w * c.supInside)));
   }
   dropLineCounts(items) {
     const c = this.cfg;
@@ -1848,13 +1889,17 @@ class PageAnalyzer {
     this.refs = new Map();
     const loose = items.filter((it) => !it.vertical && !it.ruby && !it.hidden && USER_SETTINGS.refItem.test(it.s.replace(/[\s　]/g, "")));
     const hosts = LineBuilder.build(items.filter((it) => !loose.includes(it) && !it.ruby), []).filter((l) => !l.vertical && l.text.length >= c.refHost);
+    const sizes = hosts.flatMap((l) => Array(l.text.length).fill(l.size)).sort((a, b) => a - b);
+    const largest = (sizes[Math.floor(sizes.length * c.coveredShare)] || Infinity) * c.titleSize;
     const taken = new Set();
+    const pageRefs = loose.filter((it) => /[pP]\.?\s?[0-9]/.test(it.s));
     for (const it of loose) {
+      it.away = /^[0-9０-９]{1,2}$/.test(it.s.trim()) && pageRefs.some((o) => it.x > o.x && it.x - o.x - o.w < it.size * c.supGap && Math.abs(o.y + o.h / 2 - it.y - it.h / 2) < it.size);
       const cx = it.x + it.w / 2;
       let best = null;
       if (hosts.some((l) => it.size <= l.size * c.refRatio && Math.abs(l.base - it.base) < l.size * c.refInline && it.x < l.x + l.w + l.size && it.x + it.w > l.x - l.size)) continue;
       for (const l of hosts) {
-        if (it.size > l.size * c.refRatio || cx < l.x - l.size / 2 || cx > l.x + l.w + l.size || Math.abs(l.base - it.base) < l.size * c.refInline) continue;
+        if (l.size > largest || it.size > l.size * c.refRatio || cx < l.x - l.size / 2 || cx > l.x + l.w + l.size || Math.abs(l.base - it.base) < l.size * c.refInline) continue;
         const gap = it.base > l.base ? it.y - l.base - l.size * (1 - c.ascent) : l.base - l.size * c.ascent - it.y - it.h;
         if (gap < l.size * c.refReach && gap > -l.size && (!best || gap < best.gap)) best = { l, gap };
       }
@@ -1922,10 +1967,11 @@ class PageAnalyzer {
     }
     for (const n of blocks.filter((b) => !b.vertical && b.lines.length === 1 && /^[0-9０-９]{1,2}$/.test(b.lines[0].text.trim()))) {
       const l = n.lines[0];
-      const mate = blocks.find((b) => b !== n && !b.vertical && b.home === n.home && b.x > n.x && b.x - n.x - n.w < l.size * c.numberGap && b.lines.length <= c.headLines && b.lines[0].size >= l.size * 0.7 && Rect.spanY(b, n) > n.h * c.supInside);
+      const mate = blocks.find((b) => b !== n && !b.vertical && b.home === n.home && b.lines[0].x > n.x && b.lines[0].x - n.x - n.w < l.size * c.numberGap && (b.lines.length <= c.headLines || (l.marked && Math.abs(b.lines[0].base - l.base) < l.size)) && b.lines[0].size >= l.size * 0.7 && Rect.spanY(b, n) > n.h * c.supInside);
       if (!mate) continue;
       mate.lines[0].chars = l.chars.concat({ c: "　" }, mate.lines[0].chars);
       mate.lines[0].text = mate.lines[0].chars.map((ch) => ch.c).join("");
+      Object.assign(mate.lines[0], { items: [...l.items, ...mate.lines[0].items], marked: l.marked || mate.lines[0].marked });
       Object.assign(mate, Rect.unionAll([mate, n]));
       blocks.splice(blocks.indexOf(n), 1);
     }
@@ -1962,8 +2008,25 @@ class PageAnalyzer {
       }
     }
   }
+  findBubbles() {
+    const c = this.cfg;
+    this.figures = this.figures.filter((f) => {
+      const own = this.blocks.filter((b) => !b.vertical && Rect.hasCenter(f, b));
+      const said = own.some((b) => USER_SETTINGS.sentenceEnd.test(b.text.trim()));
+      if (!said || f.h > this.page.h * c.bubbleHeight || own.reduce((a, b) => a + Rect.area(b), 0) < Rect.area(f) * c.bubbleText) return true;
+      const [sign, first] = [own.find((b) => /^[A-Za-z]$/.test(b.text.trim())), own.find((b) => b.text.trim().length > 1)];
+      if (sign) {
+        first.lines[0].chars = [...sign.lines[0].chars, { c: "　" }, ...first.lines[0].chars];
+        first.lines[0].text = first.lines[0].chars.map((ch) => ch.c).join("");
+        this.blocks.splice(this.blocks.indexOf(sign), 1);
+      }
+      for (const b of own) b.bubble = f;
+      return false;
+    });
+  }
   absorbFigureText(body) {
     const c = this.cfg;
+    this.findBubbles();
     this.growFigures(body);
     for (const f of this.figures) {
       f.texts = [];
@@ -2000,13 +2063,14 @@ class BookAnalyzer {
   }
   run() {
     this.findBody();
+    const badges = new Set(this.parts.flatMap((a) => a.lines.flatMap((l) => l.chars.filter((ch) => ch.sup).map((ch) => ch.c))));
+    for (const a of this.parts) a.badges = badges;
     const labels = this.markFurniture();
     for (const a of this.parts) a.absorbFigureText(this.body);
     this.rankHeadings();
-    const flow = [];
-    this.parts.forEach((a, i) => flow.push(...new PageFlow(a, this.body, this.levels, i).build()));
-    this.joinAcross(flow);
-    return { blocks: flow, labels };
+    const flows = this.parts.map((a, i) => new PageFlow(a, this.body, this.levels, i).build());
+    this.joinAcross(flows.flatMap((f) => [...f.title, ...f.sides.flatMap((s) => s.main)]).flatMap((u) => u.blocks));
+    return { blocks: this.spreads(flows, labels).flatMap((g) => new SpreadOrder(g, this.body).build()), labels };
   }
   markEdges() {
     const c = this.cfg;
@@ -2079,7 +2143,7 @@ class BookAnalyzer {
     const c = this.cfg;
     if (b.leads) return true;
     if (b.vertical || b.lines.length > c.headLines || b.text.trim().length > c.headChars) return false;
-    if (/[。、，]$/.test(b.text.trim()) || !/[\p{L}\p{N}]/u.test(b.text)) return false;
+    if (/[。、，]$/.test(b.text.trim()) || !/[\p{L}\p{N}]/u.test(b.text) || /^[A-Za-z]$/.test(b.text.trim())) return false;
     if (b.size >= this.body.size * c.headRatio) return true;
     return b.size >= this.body.size * c.headSame && b.font !== this.body.font && b.lines.length === 1 && (b.bold || c.gothic.test(b.font) && !c.gothic.test(this.body.font));
   }
@@ -2098,6 +2162,14 @@ class BookAnalyzer {
       return n <= 3 ? rank + 1 : rank >= n - 1 ? 3 : rank >= n - 2 ? 2 : 1;
     };
   }
+  spreads(flows, labels) {
+    const out = [];
+    flows.forEach((f, i) => {
+      const [a, b] = [labels[i - 1], labels[i]].map((v) => (/^[0-9]+$/.test(v || "") ? Number(v) : NaN));
+      if (i && b === a + 1 && a % 2 === 0 && !f.title.length && out[out.length - 1].length === 1) out[out.length - 1].push(f); else out.push([f]);
+    });
+    return out;
+  }
   joinAcross(flow) {
     let last = null;
     for (let i = 0; i < flow.length; i++) {
@@ -2108,7 +2180,8 @@ class BookAnalyzer {
         last.text = TextTool.join(last.text, b.text).replace(/\*\*\*\*/g, "");
         last.regions.push(...b.regions);
         last.closed = b.closed;
-        flow.splice(i--, 1);
+        last.marks.push(...b.marks);
+        b.into = last;
         continue;
       }
       last = b;
@@ -2134,12 +2207,39 @@ class PageFlow {
   }
   build() {
     const units = this.units();
+    const title = this.takeTitle(units);
+    const rest = units.filter((u) => !title.includes(u));
     const { w, h } = this.a.page;
     const spread = w > h * this.cfg.spreadRatio;
-    const sides = spread ? [units.filter((u) => u.x + u.w / 2 < w / 2), units.filter((u) => u.x + u.w / 2 >= w / 2)] : [units];
-    const out = sides.flatMap((list) => this.order(list));
-    for (const f of this.a.furniture) out.push({ type: "para", role: "furniture", hidden: true, text: f.text.trim(), regions: [this.region(f)] });
-    return out;
+    const halves = spread ? [rest.filter((u) => u.x + u.w / 2 < w / 2), rest.filter((u) => u.x + u.w / 2 >= w / 2)] : [rest];
+    const sides = halves.map((list) => ({ main: this.sortXY(list.filter((u) => !u.float)), floats: list.filter((u) => u.float).sort((a, b) => a.y - b.y || a.x - b.x) }));
+    const hidden = this.a.furniture.map((f) => ({ type: "para", role: "furniture", hidden: true, text: f.text.trim(), regions: [this.region(f)] }));
+    return { flow: this, title, sides, hidden };
+  }
+  takeTitle(units) {
+    const c = this.cfg;
+    const heads = this.a.blocks.filter((b) => b.heading && !b.leads && /[\p{L}]{2}/u.test(b.text)).sort((a, b) => b.size - a.size);
+    const top = heads[0];
+    if (!top || top.size < this.body.size * c.titleSize || (heads[1] && heads[1].size > top.size * c.titleLead)) return [];
+    const own = units.find((u) => u.srcs?.includes(top));
+    if (!own || own.blocks.some((b) => b.type === "figure" && b.caption)) return [];
+    const beside = units.filter((u) => u !== own && u.float && !u.labels.length && u.blocks.every((b) => b.text) && Rect.spanY(u, own) > Math.min(u.h, own.h) * c.flowShare);
+    const isNumber = (u) => u.heading && /^[0-9０-９]{1,2}$/.test(u.blocks[0].text.trim());
+    const near = { x: own.x - top.size * 2, y: own.y - top.size * 2, w: own.w + top.size * 2, h: own.h + top.size * 2 };
+    const number = units.find((u) => u !== own && isNumber(u) && Rect.intersect(near, u));
+    if (number) {
+      const block = own.blocks.find((b) => b.type === "heading" && b.size === top.size);
+      block.text = `${number.blocks[0].text.trim()}　${block.text}`;
+      block.regions.push(...number.blocks[0].regions);
+      units.splice(units.indexOf(number), 1);
+    }
+    const list = [own, ...beside.filter((u) => u !== number).sort((a, b) => a.x - b.x)];
+    for (const u of units) for (const b of u.blocks) if (b.type === "heading") b.level = Math.max(b.level, 2);
+    for (const b of own.blocks) {
+      delete b.box;
+      if (b.type === "heading" && b.size === top.size) b.level = 1;
+    }
+    return list;
   }
   isBodyText(b) {
     const c = this.cfg;
@@ -2164,6 +2264,7 @@ class PageFlow {
     const figs = [...figures.map((f) => ({ ...f, kind: "figure" })), ...tables.map((t) => ({ ...t, kind: "table" }))];
     const pairs = [];
     for (const f of figs) for (const b of blocks) {
+      if (b.bubble || this.isNote(b)) continue;
       if (b.heading || b.size > this.body.size * c.captionMax || b.text.trim().length > c.captionChars) continue;
       if (b.lines.length >= c.bodyLines && this.isBodyText(b) && !b.lines[0].marked && !USER_SETTINGS.captionHead.test(b.text.trim())) continue;
       const box = boxes.find((o) => Rect.contains(o, f, 2)) || null;
@@ -2190,20 +2291,25 @@ class PageFlow {
     }
     for (const f of figs) {
       const caps = (f.captions || []).sort((x, y) => x.y - y.y);
-      const caption = [f.title, ...caps.map((b) => this.textOf(b).join(""))].filter(Boolean).join("　");
+      const caption = [f.title, ...caps.map((b) => PageFlow.spaceLead(this.textOf(b).join(""), b.lines[0]))].filter(Boolean).join("　");
       const grid = f.kind === "table" && f.rows;
       const inner = f.kind === "table" ? f.lines.map((l) => l.text) : f.texts || [];
       const block = grid
         ? { type: "table", rows: f.rows, caption, regions: [this.region(f)] }
         : { type: "figure", alt: "", caption, inner: TextTool.shorten(inner.join(" "), c.innerText), regions: [this.region(this.pad(f))] };
       const all = Rect.unionAll([f, ...caps]);
-      units.push({ ...all, home: boxes.find((o) => Rect.contains(o, f, 2)) || null, blocks: [block], float: true, wide: f.w });
+      units.push({ ...all, home: boxes.find((o) => Rect.contains(o, f, 2)) || null, blocks: [block], float: true, wide: f.w, captions: caps, labels: caps.flatMap((b) => b.lines.map((l) => PageFlow.labelOf(l)).filter(Boolean)) });
     }
     for (const b of blocks) {
       if (taken.has(b)) continue;
       const main = b.heading || this.isBodyText(b);
-      const at = b.leads ? { x: b.leads.x, y: b.leads.y - 1, w: b.leads.w, h: 0.5, home: b.leads.home } : { x: b.x, y: b.y, w: b.w, h: b.h, home: b.home };
-      units.push({ ...at, blocks: this.toBlocks(b, main), float: !main, heading: !!b.heading, src: b });
+      const r = b.bubble || b;
+      const at = b.leads ? { x: b.leads.x, y: b.leads.y - 1, w: b.leads.w, h: 0.5, home: b.leads.home } : { x: r.x, y: r.y, w: r.w, h: r.h, home: b.home };
+      const label = PageFlow.labelOf(b.lines[0]);
+      const unit = { ...at, float: !main, heading: !!b.heading, src: b, srcs: [b], labels: label ? [label] : [] };
+      const list = this.toBlocks(b, main);
+      if (main || b.home || (list.filter((o) => o.ref).length < 2 && !(list.length > 1 && list.every((o) => o.text.startsWith("**"))))) units.push({ ...unit, blocks: list });
+      else for (const [i, o] of list.entries()) units.push({ ...unit, y: at.y + i * 0.01, blocks: [o], labels: /^[^0-9]/.test(o.ref || "") ? [o.ref] : i ? [] : unit.labels });
     }
     const bodies = blocks.filter((b) => !b.heading && this.isBodyText(b) && b.lines.length >= c.bodyLines);
     for (const u of units) {
@@ -2211,19 +2317,89 @@ class PageFlow {
       const col = bodies.find((b) => Rect.spanX(b, u) > b.w * c.inColumn);
       if (col) for (const b of u.blocks) b.type = "para";
     }
+    this.adoptCaptions(units);
     const out = units.filter((u) => !u.home);
     for (const o of boxes) {
       const inside = units.filter((u) => u.home === o);
-      if (!inside.length) continue;
-      const list = this.titleFirst(this.sortXY(inside)).flatMap((u) => u.blocks);
-      const single = inside.length === 1 && (inside[0].heading || (list.length === 1 && list[0].type !== "para" && list[0].type !== "note"));
-      if (!single) {
-        const id = `b${this.p + 1}-${boxes.indexOf(o) + 1}`;
-        for (const b of list) { b.box = id; b.main = false; if (b.type === "note") b.type = "para"; if (b.type === "heading") b.level = 3; }
-      }
-      out.push({ x: o.x, y: o.y, w: o.w, h: o.h, blocks: list, heading: single && inside[0].heading, float: !(single && inside[0].heading), boxed: true });
+      if (inside.length) out.push(...this.pack(o, inside, `b${this.p + 1}-${boxes.indexOf(o) + 1}`));
     }
     return out;
+  }
+  adoptCaptions(units) {
+    const reach = this.body.size * this.cfg.adoptGap;
+    const gap = (a, b) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w), Math.max(0, a.y - b.y - b.h, b.y - a.y - a.h));
+    const taken = units.flatMap((u) => (u.captions ? u.labels : []));
+    const pairs = units.filter((u) => u.float && u.src && !u.src.vertical && /^[0-9]/.test(u.labels[0] || "") && !taken.includes(u.labels[0]) && u.src.lines[0].text.trim().length > 2)
+      .flatMap((u) => units.filter((f) => f.captions && !f.labels.length && Math.min(f.w, f.h) > this.cfg.boxMinW).map((f) => ({ u, f, d: gap(u, f) }))).filter((e) => e.d < reach).sort((a, b) => a.d - b.d);
+    for (const { u, f } of pairs) {
+      if (f.labels.length || !units.includes(u)) continue;
+      const block = f.blocks[0];
+      block.caption = [...u.blocks.map((b) => b.text), block.caption].filter(Boolean).join("　");
+      f.labels = u.labels;
+      f.captions.push(u.src);
+      f.home ||= u.home;
+      units.splice(units.indexOf(u), 1);
+    }
+  }
+  pack(o, inside, id) {
+    const c = this.cfg;
+    const labels = [...new Set(inside.flatMap((u) => u.labels))];
+    if (labels.length > 1 && inside.some((u) => u.captions)) return this.unpack(o, inside, id);
+    const upright = inside.filter((u) => u.src?.vertical && u.src.text.length > c.labelMax).length;
+    const list = this.titleFirst(upright && !inside.some((u) => u.src && !u.src.vertical && u.src.text.length > c.labelMax) ? this.sortUpright(inside) : this.sortXY(inside)).flatMap((u) => u.blocks);
+    const single = inside.length === 1 && (inside[0].heading || (list.length === 1 && list[0].type !== "para" && list[0].type !== "note"));
+    if (!single) for (const b of list) { b.box = id; b.main = false; if (b.type === "note") b.type = "para"; if (b.type === "heading") b.level = 3; }
+    return [{ x: o.x, y: o.y, w: o.w, h: o.h, blocks: list, labels, captions: inside[0].captions && single ? inside[0].captions : undefined, srcs: inside.flatMap((u) => u.srcs || []), heading: single && inside[0].heading, float: !(single && inside[0].heading), boxed: true }];
+  }
+  unpack(o, inside, id) {
+    const out = [];
+    let rest = inside;
+    const nested = [...(o.nested || [])].sort((a, b) => Rect.area(b) - Rect.area(a));
+    nested.forEach((n, i) => {
+      const own = rest.filter((u) => Rect.hasCenter(n, u));
+      if (own.length < 2 || own.length === inside.length) return;
+      rest = rest.filter((u) => !own.includes(u));
+      out.push(...this.pack({ ...n, nested: nested.filter((m) => m !== n && Rect.contains(n, m, 1)) }, own, `${id}-${i + 1}`));
+    });
+    for (const u of rest) {
+      for (const b of u.blocks) { b.main = false; if (b.type === "para") b.type = "note"; if (b.type === "heading") b.level = 3; }
+      out.push({ ...u, float: true });
+    }
+    return out;
+  }
+  isNote(b) {
+    const mark = USER_SETTINGS.noteMark.exec(b.text.trim())?.[0].trim();
+    return !!mark && /^[❶-❿①-⑳⓫-⓴➊-➓]$/.test(mark) && this.a.badges.has(mark);
+  }
+  static labelOf(l) {
+    const it = l.items?.find((o) => !USER_SETTINGS.arrowOnly.test(o.s));
+    const s = it?.s.trim().normalize("NFKC") || "";
+    if ((it?.badge || it?.mark) && /^[0-9]{1,2}$/.test(s)) return s;
+    return /^[❶-❿①-⑳⓫-⓴➊-➓]/.exec(l.text.trim())?.[0] || "";
+  }
+  static spaceLead(text, line) {
+    let s = text;
+    if (/^[0-9]/.test(PageFlow.labelOf(line))) s = s.replace(/^\*\*([0-9]{1,2})(\*\*)?(?=[^\s　0-9*])/, (_, n, end) => `**${n}${end || ""}　`);
+    const m = /^(?:\^[^^]+\^)?\*\*((?:(?!\*\*).)+)\*\*(（[^）]*）)?(?=[^\s　*、。，．（）」])/.exec(s);
+    const lead = m && Markup.plain(m[1]).trim();
+    if (!m || !(lead.length > 1 || /^[A-Z]$/.test(lead)) || /^[0-9]+$/.test(lead)) return s;
+    const rest = s.slice(m[0].length);
+    return /^「\*\*/.test(rest) || (!m[2] && /^[がのはをにへとでもや・]/.test(rest)) ? s : `${m[0]}　${rest}`;
+  }
+  static marksOf(chars) {
+    const out = [];
+    let run = "";
+    const close = () => { if (run && !/[pP]\.?\s?[0-9]/.test(run)) out.push(...run.normalize("NFKC") === run ? run.split(/[\s　,，、・]+/) : (/^[❶-❿①-⑳⓫-⓴➊-➓]+$/.test(run) ? [...run] : run.normalize("NFKC").split(/[\s,、・]+/))); run = ""; };
+    for (const c of chars) {
+      if (c.sup && !c.away) run += c.c; else close();
+    }
+    close();
+    const list = out.flatMap((t) => t.split(/([~〜～])/)).filter(Boolean);
+    return list.flatMap((t, i) => {
+      if (!/^[~〜～]$/.test(t)) return [t];
+      const [a, b] = [Number(list[i - 1]), Number(list[i + 1])];
+      return b > a + 1 && b < 100 ? Array.from({ length: b - a - 1 }, (_, k) => String(a + k + 1)) : [];
+    });
   }
   titleFirst(units) {
     const at = units.findIndex((u) => u.heading);
@@ -2237,15 +2413,16 @@ class PageFlow {
   }
   toBlocks(b, main) {
     const regions = [this.region(b)];
-    if (b.heading) return [{ type: "heading", level: this.levels(b.size), text: TextTool.tightenSpacing(this.joinLines(b.lines, false)), regions }];
+    if (b.heading) return [{ type: "heading", size: b.size, level: this.levels(b.size), text: TextTool.tightenSpacing(this.joinLines(b.lines, false)), regions }];
     const paras = this.paragraphs(b);
     const ends = this.a.blocks.filter((o) => !o.heading && !o.vertical && o.lines.length >= this.cfg.bodyLines && Math.abs(o.size - b.size) < 0.5 && Rect.spanX(o, b) > 0).map((o) => o.x + o.w);
     const lastLine = b.lines[b.lines.length - 1];
     const short = !ends.length || Math.max(...ends) - lastLine.x - lastLine.w > b.size * this.cfg.fullLine;
     return paras.map((p, i) => {
-      const text = Markup.fromChars(p.chars).trim();
+      const plain = Markup.fromChars(p.chars).trim();
+      const text = main ? plain : PageFlow.spaceLead(plain, p.lines[0]);
       const out = { type: main ? "para" : "note", text, regions: [this.region(Rect.unionAll(p.lines))] };
-      if (main) Object.assign(out, { main: true, size: b.size, indented: p.indented, closed: i < paras.length - 1 || short || !!p.lines[0].entry || /[。．」）)！？!?]$/.test(p.chars.map((c) => c.c).join("").trim()) });
+      if (main) Object.assign(out, { main: true, marks: PageFlow.marksOf(p.chars), size: b.size, indented: p.indented, closed: i < paras.length - 1 || short || !!p.lines[0].entry || /[。．」）)！？!?]$/.test(p.chars.map((c) => c.c).join("").trim()) });
       else {
         const m = USER_SETTINGS.noteMark.exec(Markup.plain(text));
         if (m) {
@@ -2316,10 +2493,8 @@ class PageFlow {
     const near = same.sort((x, y) => Math.abs(x.y - b.y) - Math.abs(y.y - b.y))[0];
     return !!near && b.x - near.x > b.size * this.cfg.indentMin;
   }
-  order(units) {
-    const main = this.sortXY(units.filter((u) => !u.float));
-    const floats = units.filter((u) => u.float).sort((a, b) => a.y - b.y || a.x - b.x);
-    if (!main.length) return this.sortXY(floats).flatMap((u) => u.blocks);
+  order({ main, floats }) {
+    if (!main.length) return this.sortXY(floats);
     const slots = main.map(() => []);
     const head = [];
     const text = main.map((u) => u.blocks.map((b) => Markup.plain(b.text || "")).join("\n"));
@@ -2345,7 +2520,7 @@ class PageFlow {
       prev = { f, refs, at };
     }
     for (const t of title) this.slot(slots, head, this.placeByPosition(t, main), [t]);
-    return [...head, ...main.flatMap((u, i) => [u, ...slots[i]])].flatMap((u) => u.blocks);
+    return [...head, ...main.flatMap((u, i) => [u, ...slots[i]])];
   }
   slot(slots, head, at, list) {
     (at < 0 ? head : slots[at]).push(...list);
@@ -2363,6 +2538,14 @@ class PageFlow {
     const beside = u.heading && next && f.y + f.h > next.y;
     while (beside && at < main.length - 1 && main[at].heading) at++;
     return at;
+  }
+  sortUpright(units) {
+    const columns = [];
+    for (const u of [...units].sort((a, b) => b.x + b.w / 2 - a.x - a.w / 2)) {
+      const last = columns[columns.length - 1];
+      if (last && last[0].x - u.x - u.w / 2 < 0) last.push(u); else columns.push([u]);
+    }
+    return columns.flatMap((list) => list.sort((a, b) => a.y - b.y));
   }
   sortXY(units) {
     if (units.length < 2) return units;
@@ -2391,6 +2574,84 @@ class PageFlow {
     }
     if (cols.length > 1) return cols.flatMap((g) => this.sortXY(g));
     return [...units].sort((a, b) => a.y - b.y || a.x - b.x);
+  }
+}
+
+// ===== SPREAD ORDER =====
+class SpreadOrder {
+  constructor(flows, body) {
+    this.flows = flows;
+    this.body = body;
+    this.cfg = USER_SETTINGS.layout;
+  }
+  build() {
+    const { flows } = this;
+    const title = flows.flatMap((f) => f.title);
+    const main = flows.flatMap((f) => f.sides.flatMap((s) => s.main));
+    const floats = flows.flatMap((f, i) => f.sides.flatMap((s, k) => s.floats.map((u) => Object.assign(u, { at: i * 2 + k }))));
+    this.text = main.flatMap((u) => u.blocks).filter((b) => b.type !== "heading").map((b) => ({ to: b.into || b, marks: b.marks || [], plain: Markup.plain(b.text || "") }));
+    this.claim(floats);
+    const spots = new Map();
+    for (const u of floats) { const spot = this.spotOf(u); if (spot) spots.set(u, spot); }
+    const hidden = flows.flatMap((f) => f.hidden);
+    if (!spots.size) return this.clean([...title, ...flows.flatMap((f) => f.sides.flatMap((s) => f.flow.order(s)))], hidden);
+    const pairs = this.companions(floats, spots);
+    const intro = floats.find((u) => USER_SETTINGS.termTitle.test(Markup.plain(u.blocks[0].text || "").trim()));
+    const terms = [...spots].filter(([u]) => u.term).sort((a, b) => a[1].rank - b[1].rank);
+    if (intro && terms.length) { terms[0][0].intro = intro; for (const list of pairs.values()) if (list.includes(intro)) list.splice(list.indexOf(intro), 1); }
+    const together = (u) => [...(u.intro ? [u.intro] : []), u, ...(pairs.get(u) || [])];
+    const joined = new Set([...pairs.values()].flat().concat(terms.length && intro ? [intro] : []));
+    const after = new Map();
+    for (const [u, { to, rank }] of [...spots].sort((a, b) => a[1].rank - b[1].rank)) (after.get(to) || after.set(to, []).get(to)).push(...together(u));
+    const number = (u) => Math.min(...u.labels.map(Number).filter(Boolean), Infinity);
+    const left = floats.filter((u) => !spots.has(u) && !joined.has(u));
+    const tail = [...left.filter((u) => number(u) < Infinity).sort((a, b) => number(a) - number(b)), ...left.filter((u) => number(u) === Infinity)].flatMap(together);
+    const placed = main.flatMap((u) => u.blocks).flatMap((b) => [{ blocks: [b] }, ...(after.get(b) || [])]);
+    return this.clean([...title, ...placed, ...tail], hidden);
+  }
+  clean(units, hidden) {
+    return [...units.flatMap((u) => u.blocks).filter((b) => !b.into), ...hidden];
+  }
+  claim(floats) {
+    const owned = new Set();
+    for (const u of [...floats].sort((a, b) => !!b.captions - !!a.captions)) {
+      u.labels = u.labels.filter((v) => !owned.has(v));
+      u.labels.forEach((v) => owned.add(v));
+    }
+  }
+  spotOf(u) {
+    const first = u.blocks[0];
+    const found = (test, order) => {
+      const i = this.text.findIndex(test);
+      return i < 0 ? null : { to: this.text[i].to, rank: i * 100 + (order ? order(this.text[i]) : 99) };
+    };
+    for (const v of u.labels) {
+      const hit = found((t) => t.marks.includes(v), (t) => t.marks.indexOf(v));
+      if (hit) return hit;
+    }
+    const label = USER_SETTINGS.figureLabel.exec(Markup.plain(first.caption || first.text || ""));
+    const named = label && !/^[①-⑳]/.test(label[0]) && found((t) => t.plain.includes(label[0].trim()));
+    if (named) return named;
+    const term = first.type !== "figure" && /^\*\*(.+?)\*\*/.exec(first.text || "");
+    const word = term && Markup.plain(term[1]).trim();
+    const spot = word ? found((t) => t.marks.includes(USER_SETTINGS.termMark) && t.plain.includes(word)) : null;
+    u.term = !!spot;
+    return spot;
+  }
+  companions(floats, spots) {
+    const c = this.cfg;
+    const reach = this.body.size * c.besideGap;
+    const gap = (a, b) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w), Math.max(0, a.y - b.y - b.h, b.y - a.y - a.h));
+    const hosts = floats.filter((u) => u.labels.length && u.blocks.some((b) => b.type === "figure" || b.type === "table" || b.box));
+    const out = new Map();
+    for (const u of floats) {
+      if (spots.has(u) || hosts.includes(u) || u.labels.some((v) => /^[0-9]/.test(v))) continue;
+      const text = u.blocks.map((b) => Markup.plain(b.text || b.caption || "")).join("");
+      if (text.length > c.besideChars) continue;
+      const near = hosts.filter((h) => h.at === u.at).map((h) => ({ h, d: gap(u, h), far: h.captions?.length ? Math.min(...h.captions.map((b) => gap(u, b))) : 0 })).filter((e) => e.d < reach).sort((a, b) => a.d + a.far * c.captionPull - b.d - b.far * c.captionPull)[0];
+      if (near) (out.get(near.h) || out.set(near.h, []).get(near.h)).push(u);
+    }
+    return out;
   }
 }
 
@@ -2900,7 +3161,7 @@ class HtmlExporter {
       const bold = parts.every((x) => x.r.b);
       const body = parts.map((x) => paint(x, bold)).join("");
       let h = body;
-      const ref = !/^[0-9]/.test(s) || parts.every((x) => x.r.sup) ? refs?.get(s) : null;
+      const ref = (!/^[0-9]/.test(s) && !refs?.raised?.has(s)) || parts.every((x) => x.r.sup) ? refs?.get(s) : null;
       if (ref) h = `<a class="ref" id="r-${ref}" href="#${ref}">${body}</a>`;
       else if (t.r && t.r !== s) h = `<span class="w" data-y="${esc(t.r)}"${t.src === "ruby" || t.src === "user" ? ' data-f="1"' : ""}>${body}</span>`;
       else if (/^[、。，．]+$/.test(s)) h = `<span class="p">${body}</span>`;
@@ -2916,7 +3177,10 @@ class HtmlExporter {
     if (b.type === "para") return `<p id="${b.id}">${t(b.text)}</p>`;
     if (b.type === "note") {
       const back = b.ref && refs.linked?.has(b.id) ? `<a class="back" href="#r-${b.id}">${this.inline(USER_SETTINGS.text.outBack, doc).replace('<span class="s">', "<span>")}</a>` : "";
-      return `<aside class="note" id="${b.id}"><p>${t(b.text)}${back}</p></aside>`;
+      const [, lead, rest] = USER_SETTINGS.termLead.exec(b.text) || [];
+      const head = USER_SETTINGS.termTitle.test(Markup.plain(b.text).trim()) ? " head" : "";
+      const text = lead ? `<p class="lead">${t(lead)}</p><p>${t(rest)}${back}</p>` : `<p>${t(b.text)}${back}</p>`;
+      return `<aside class="note${head}" id="${b.id}">${text}</aside>`;
     }
     const caption = b.caption ? `<figcaption>${t(b.caption)}</figcaption>` : "";
     if (b.type === "table") {
@@ -2933,14 +3197,17 @@ class HtmlExporter {
   static linkNotes(blocks) {
     const refs = new Map();
     refs.linked = new Set();
+    refs.raised = new Set(blocks.filter((b) => b.type === "para" && !b.hidden).flatMap((b) => [...b.text.matchAll(/\^([^^\n]{1,6})\^/g)].map((m) => m[1])));
     for (const n of blocks) {
       if (n.type !== "note" || !n.ref || n.hidden || !Markup.plain(n.text).startsWith(n.ref)) continue;
-      const p = n.regions[0]?.p ?? n.page;
-      const map = refs.get(p) || refs.set(p, new Map()).get(p);
-      if (map.has(n.ref)) continue;
+      const own = n.regions[0]?.p ?? n.page;
       const plainMark = /^[0-9]/.test(n.ref);
-      const used = blocks.some((b) => b.type === "para" && !b.hidden && (b.regions[0]?.p ?? b.page) === p && (plainMark ? b.text.includes(`^${n.ref}^`) : Markup.plain(b.text).includes(n.ref)));
-      if (used) { map.set(n.ref, n.id); refs.linked.add(n.id); }
+      for (const p of plainMark ? [own] : [own, own - 1]) {
+        const map = refs.get(p) || refs.set(p, new Map()).get(p);
+        if (map.has(n.ref)) break;
+        const used = blocks.some((b) => b.type === "para" && !b.hidden && (b.regions[0]?.p ?? b.page) === p && (plainMark ? b.text.includes(`^${n.ref}^`) : Markup.plain(b.text).includes(n.ref)));
+        if (used) { map.raised = refs.raised; map.set(n.ref, n.id); refs.linked.add(n.id); break; }
+      }
     }
     return refs;
   }
@@ -3202,12 +3469,18 @@ class App {
     const input = UI.byId("file-input");
     let depth = 0;
     const on = (node, name, fn) => { node.addEventListener(name, fn); this.bindings.push([node, name, fn]); };
+    const both = (name, fn) => { on(document, name, fn); this.shared.push([name, fn]); };
     this.bindings = [];
-    on(document, "click", (e) => e.target.closest?.("[data-close]")?.closest("dialog").close());
+    this.shared = [];
+    both("click", (e) => e.target.closest?.("[data-close]")?.closest("dialog").close());
     on(input, "change", () => { const f = input.files[0]; input.value = ""; if (f) this.openFile(f); });
     on(UI.byId("btn-pick"), "click", () => input.click());
     on(UI.byId("btn-open"), "click", () => input.click());
-    on(UI.byId("view-edit"), "click", (e) => { if (e.target.closest("[data-link-pdf]")) input.click(); });
+    both("click", (e) => {
+      if (!e.target.closest?.("[data-link-pdf]")) return;
+      e.target.ownerDocument.body.append(input);
+      input.click();
+    });
     on(UI.byId("step-open"), "click", () => { this.output.close(); this.showStart(); });
     on(UI.byId("step-edit"), "click", () => { if (this.doc && UI.byId("view-edit").hidden) this.showEdit(); });
     on(UI.byId("btn-undo"), "click", () => this.move(this.undoStack, this.redoStack, USER_SETTINGS.text.undone));
@@ -3215,8 +3488,8 @@ class App {
     on(UI.byId("doc-title"), "change", (e) => this.update({ title: e.target.value.trim() || this.doc.title }));
     on(document, "dragenter", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { depth++; UI.byId("drop-cover").hidden = false; } });
     on(document, "dragleave", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files") && --depth <= 0) { depth = 0; UI.byId("drop-cover").hidden = true; } });
-    on(document, "dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); });
-    on(document, "drop", (e) => {
+    both("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); });
+    both("drop", (e) => {
       const f = e.dataTransfer?.files?.[0];
       if (!f) return;
       e.preventDefault();
@@ -3224,7 +3497,7 @@ class App {
       UI.byId("drop-cover").hidden = true;
       this.openFile(f);
     });
-    on(document, "keydown", (e) => {
+    both("keydown", (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || /^(TEXTAREA|INPUT)$/.test(e.target.tagName) || !this.doc) return;
       const k = e.key.toLowerCase();
       if (k === "z" && !e.shiftKey) { e.preventDefault(); UI.byId("btn-undo").click(); }
@@ -3236,6 +3509,9 @@ class App {
       if (b.dataset.act === "remove") this.save.remove(b.dataset.id).then(() => this.renderResume()); else this.resume(b.dataset.id);
     });
   }
+  listen(doc) {
+    for (const [name, fn] of this.shared) doc.addEventListener(name, fn);
+  }
   notice(text, bad = false) {
     const n = UI.byId("notice");
     n.textContent = text;
@@ -3245,6 +3521,7 @@ class App {
     if (text && !bad) this.noticeTimer = setTimeout(() => { n.hidden = true; }, USER_SETTINGS.editor.noticeMs);
   }
   showStart() {
+    this.editor.gather();
     UI.byId("view-start").hidden = false;
     UI.byId("view-edit").hidden = true;
     for (const n of document.querySelectorAll("[data-edit]")) n.hidden = true;
@@ -3441,7 +3718,7 @@ class App {
     this.doc = from.pop();
     const old = new Set(before.blocks);
     const changed = this.doc.blocks.find((b) => !old.has(b)) || before.blocks.find((b) => !this.doc.blocks.includes(b));
-    if (changed && !this.editor.shows(changed.page)) this.editor.showPage(changed.page);
+    if (changed && changed.page !== this.editor.page) this.editor.showPage(changed.page);
     this.afterChange();
     this.notice(message);
   }
@@ -3473,8 +3750,11 @@ class App {
 // ===== PANE LAYOUT =====
 class PaneLayout {
   constructor() {
-    this.state = { main: 0.5, page: "", list: "", pageAt: 0.5, listAt: 0.5, whole: false };
-    try { Object.assign(this.state, JSON.parse(localStorage.getItem(USER_SETTINGS.layoutView.key)) || {}); } catch {}
+    this.state = { main: 0.5, compare: 0.5, side: false };
+    try {
+      const saved = JSON.parse(localStorage.getItem(USER_SETTINGS.layoutView.key)) || {};
+      for (const k of Object.keys(this.state)) if (typeof saved[k] === typeof this.state[k]) this.state[k] = saved[k];
+    } catch {}
   }
   set(change) {
     Object.assign(this.state, change);
@@ -3523,49 +3803,73 @@ class Splitter {
   }
 }
 
-// ===== SPLIT PANE =====
-class SplitPane {
-  constructor(side, layout, views, opened) {
-    this.side = side;
-    this.layout = layout;
-    this.views = views;
-    this.opened = opened;
-    this.box = UI.byId(`${side}-views`);
-    this.seg = UI.byId(`${side}-split`);
-    this.handle = UI.el("div", "splitter");
-    this.handle.tabIndex = 0;
-    this.handle.setAttribute("role", "separator");
-    this.handle.title = USER_SETTINGS.text.splitterTitle;
-    this.box.append(views[0].root, this.handle, views[1].root);
-    this.splitter = new Splitter(this.handle, { box: this.box, across: () => this.mode === "cols", value: () => layout.state[`${side}At`], change: (v) => layout.set({ [`${side}At`]: v }) });
-    this.pick = (e) => { const b = e.target.closest("button"); if (b) this.set(b.dataset.mode); };
-    this.seg.addEventListener("click", this.pick);
+// ===== SEPARATE WINDOW =====
+class PopOut {
+  constructor(editor, { kind, view, back }) {
+    Object.assign(this, { editor, kind, view, back, win: null });
+    this.pane = UI.byId(`pane-${kind}`);
+    this.button = UI.byId(`pop-${kind}`);
+    this.note = UI.byId(`away-${kind}`);
+    this.toggle = () => (this.win ? this.close() : this.open());
+    this.leave = () => this.close();
+    this.button.addEventListener("click", this.toggle);
+    this.note.querySelector("button").addEventListener("click", this.leave);
+    window.addEventListener("pagehide", this.leave);
+  }
+  open() {
+    const { app } = this.editor;
+    const t = USER_SETTINGS.text;
+    const { width, height } = USER_SETTINGS.popOut;
+    const [w, h] = [Math.round(screen.availWidth * width), Math.round(screen.availHeight * height)];
+    const win = window.open("", `reflowbook-${this.kind}`, `popup,width=${w},height=${h}`);
+    if (!win) { app.notice(t.errPopUp, true); return; }
+    const doc = win.document;
+    doc.open();
+    doc.write('<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"></head><body class="popout"></body></html>');
+    doc.close();
+    doc.title = `${t.panes[this.kind]} - ${USER_SETTINGS.appName}`;
+    doc.head.append(doc.importNode(document.querySelector("style"), true));
+    doc.body.append(this.pane);
+    this.win = win;
+    UI.docs.add(doc);
+    app.listen(doc);
+    doc.addEventListener("keydown", (e) => { if (e.key === "Escape") this.editor.endDraw(); });
+    win.addEventListener("pagehide", this.leave);
     this.render();
   }
-  get mode() {
-    return this.layout.state[this.side];
-  }
-  set(mode) {
-    const fresh = !this.mode && mode;
-    this.layout.set({ [this.side]: mode });
+  close() {
+    if (!this.win) return;
+    const { win } = this;
+    const doc = this.pane.ownerDocument;
+    this.win = null;
+    this.back(this.pane);
+    for (const n of doc.querySelectorAll("#file-input, #token-dialog")) { if (n.open) n.close(); document.body.append(n); }
+    UI.docs.delete(doc);
+    win.removeEventListener("pagehide", this.leave);
+    win.close();
     this.render();
-    if (fresh) this.opened(this.views[1]);
   }
   render() {
-    this.box.dataset.mode = this.mode;
-    this.handle.hidden = this.views[1].root.hidden = !this.mode;
-    for (const b of this.seg.children) b.setAttribute("aria-pressed", String(b.dataset.mode === this.mode));
-    this.splitter.show();
+    const t = USER_SETTINGS.text;
+    this.note.hidden = !this.win;
+    this.button.textContent = this.win ? t.popIn : t.popOut;
+    const away = ["page", "list"].filter((k) => !UI.byId(`away-${k}`).hidden);
+    UI.byId("away").hidden = !away.length;
+    UI.byId("view-edit").classList.toggle("single", away.length > 0);
+    this.view.watch();
+    this.editor.app.output.arrange();
   }
   destroy() {
-    this.seg.removeEventListener("click", this.pick);
-    this.splitter.destroy();
+    this.close();
+    this.button.removeEventListener("click", this.toggle);
+    this.note.querySelector("button").removeEventListener("click", this.leave);
+    window.removeEventListener("pagehide", this.leave);
   }
 }
 
 // ===== PAGE CHOICE =====
 class PageBar {
-  constructor(id, index, change) {
+  constructor(id, change) {
     const t = USER_SETTINGS.text;
     this.root = UI.el("div", "view-bar");
     this.prev = UI.el("button", "mini", "←");
@@ -3575,7 +3879,7 @@ class PageBar {
     this.prev.setAttribute("aria-label", t.prevPage);
     this.next.setAttribute("aria-label", t.nextPage);
     this.select.setAttribute("aria-label", t.choosePage);
-    if (!index) for (const k of ["prev", "next", "select"]) this[k].id = `${id}-${k}`;
+    for (const k of ["prev", "next", "select"]) this[k].id = `${id}-${k}`;
     this.root.append(this.prev, this.select, this.next);
     this.bindings = [[this.prev, "click", () => change(this.page - 1)], [this.next, "click", () => change(this.page + 1)], [this.select, "change", () => change(Number(this.select.value))]];
     for (const [node, name, fn] of this.bindings) node.addEventListener(name, fn);
@@ -3599,12 +3903,12 @@ class PageBar {
 
 // ===== PAGE VIEW =====
 class PageView {
-  constructor(editor, index) {
+  constructor(editor) {
     this.editor = editor;
-    this.index = index;
     this.page = 0;
-    this.root = UI.el("div", "view");
-    this.bar = new PageBar("page", index, (p) => editor.showPage(p, index));
+    this.zoom = 1;
+    this.root = UI.byId("page-view");
+    this.bar = new PageBar("page", (p) => { editor.showPage(p); editor.app.output.followPage(editor.page); });
     this.pane = UI.el("div", "page-pane");
     this.frame = UI.el("div", "page-frame");
     this.canvas = UI.el("canvas");
@@ -3614,15 +3918,63 @@ class PageView {
     open.type = "button";
     open.dataset.linkPdf = "";
     this.none.append(UI.el("p", "", USER_SETTINGS.text.noPdf), open);
-    if (!index) { this.pane.id = "page-pane"; this.canvas.id = "page-canvas"; this.layer.id = "page-layer"; }
+    this.pane.id = "page-pane";
+    this.canvas.id = "page-canvas";
+    this.layer.id = "page-layer";
     this.frame.append(this.canvas, this.layer);
     this.pane.append(this.frame, this.none);
     this.root.append(this.bar.root, this.pane);
-    this.sizer = new ResizeObserver(() => { clearTimeout(this.timer); this.timer = setTimeout(() => this.render(), USER_SETTINGS.editor.resizeMs); });
+    this.bindings = [];
+    const on = (id, name, fn) => { const n = UI.byId(id); n.addEventListener(name, fn); this.bindings.push([n, name, fn]); };
+    const { step } = USER_SETTINGS.zoom;
+    on("zoom-out", "click", () => this.setZoom((Math.ceil(this.zoom / step - 0.01) - 1) * step));
+    on("zoom-in", "click", () => this.setZoom((Math.floor(this.zoom / step + 0.01) + 1) * step));
+    on("zoom-range", "input", (e) => this.setZoom(Number(e.target.value) / 100));
+    on("fit-whole", "click", () => this.setZoom(1));
+    this.watch();
+    this.renderZoom();
+  }
+  watch() {
+    this.sizer?.disconnect();
+    const win = this.pane.ownerDocument.defaultView;
+    this.sizer = new win.ResizeObserver(() => this.later());
     this.sizer.observe(this.pane);
   }
-  get visible() {
-    return !this.root.hidden;
+  later() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.render(), USER_SETTINGS.editor.resizeMs);
+  }
+  setZoom(v) {
+    const { min, max } = USER_SETTINGS.zoom;
+    this.zoom = Math.min(max, Math.max(min, v));
+    this.renderZoom();
+    if (!this.base || this.frame.hidden) return;
+    this.place();
+    this.later();
+  }
+  renderZoom() {
+    const { min, max } = USER_SETTINGS.zoom;
+    const n = Math.round(this.zoom * 100);
+    const range = UI.byId("zoom-range");
+    range.min = min * 100;
+    range.max = max * 100;
+    range.value = n;
+    UI.byId("zoom-value").textContent = `${n}%`;
+    UI.byId("zoom-out").disabled = this.zoom <= min;
+    UI.byId("zoom-in").disabled = this.zoom >= max;
+  }
+  place() {
+    const cfg = USER_SETTINGS.editor;
+    const { pane, frame, base } = this;
+    const at = (from, size, view, whole) => (from + view / 2 - size) / (whole || 1);
+    const [x, y] = [at(pane.scrollLeft, frame.offsetLeft - pane.offsetLeft, pane.clientWidth, frame.offsetWidth), at(pane.scrollTop, frame.offsetTop - pane.offsetTop, pane.clientHeight, frame.offsetHeight)];
+    const whole = Math.min((pane.clientWidth - cfg.pagePad * 2) / base.width, (pane.clientHeight - cfg.pagePad * 2) / base.height);
+    const scale = Math.max(cfg.pageScaleMin, whole) * this.zoom;
+    frame.style.width = `${Math.floor(base.width * scale)}px`;
+    frame.style.height = `${Math.floor(base.height * scale)}px`;
+    pane.scrollLeft = frame.offsetLeft - pane.offsetLeft + x * frame.offsetWidth - pane.clientWidth / 2;
+    pane.scrollTop = frame.offsetTop - pane.offsetTop + y * frame.offsetHeight - pane.clientHeight / 2;
+    return scale;
   }
   show(page) {
     this.page = page;
@@ -3632,25 +3984,21 @@ class PageView {
   }
   async render() {
     const { app, doc } = this.editor;
-    if (!doc || !this.visible || !this.pane.clientWidth) return;
+    if (!doc || !this.pane.clientWidth) return;
     const has = !!app.pdfData && !!app.reader.doc;
     this.frame.hidden = !has;
     this.none.hidden = has;
     if (!has) return;
     const n = doc.source.from + this.page;
     if (n > app.reader.doc.numPages) return;
-    const cfg = USER_SETTINGS.editor;
     const turn = (this.turn = (this.turn || 0) + 1);
     const base = (await app.reader.doc.getPage(n)).getViewport({ scale: 1 });
     if (turn !== this.turn) return;
-    const wide = (this.pane.clientWidth - cfg.pagePad * 2) / base.width;
-    const tall = (this.pane.clientHeight - cfg.pagePad * 2) / base.height;
-    const fit = Math.max(cfg.pageScaleMin, Math.min(cfg.pageScaleMax, this.editor.layout.state.whole ? Math.min(wide, tall) : wide));
-    this.frame.style.width = `${Math.floor(base.width * fit)}px`;
-    this.frame.style.height = `${Math.floor(base.height * fit)}px`;
+    this.base = base;
+    const scale = this.place();
     this.renderLayer();
     const work = document.createElement("canvas");
-    await app.reader.renderTo(work, n, fit * (window.devicePixelRatio || 1));
+    await app.reader.renderTo(work, n, scale * (this.pane.ownerDocument.defaultView?.devicePixelRatio || 1));
     if (turn !== this.turn) return;
     this.canvas.width = work.width;
     this.canvas.height = work.height;
@@ -3681,31 +4029,34 @@ class PageView {
     clearTimeout(this.timer);
     this.sizer.disconnect();
     this.bar.destroy();
+    for (const [node, name, fn] of this.bindings) node.removeEventListener(name, fn);
   }
 }
 
 // ===== LIST VIEW =====
 class ListView {
-  constructor(editor, index) {
+  constructor(editor) {
     this.editor = editor;
-    this.index = index;
     this.page = 0;
-    this.root = UI.el("div", "view");
-    this.bar = new PageBar("list", index, (p) => editor.showPage(p, index));
+    this.root = UI.byId("list-view");
+    this.bar = new PageBar("list", (p) => editor.showPage(p));
     this.pane = UI.el("div", "block-pane");
     this.list = UI.el("div", "block-list");
-    if (!index) { this.pane.id = "block-pane"; this.list.id = "block-list"; }
+    this.pane.id = "block-pane";
+    this.list.id = "block-list";
     this.pane.append(this.list);
     this.root.append(this.bar.root, this.pane);
-    this.sizer = new ResizeObserver(() => {
+    this.watch();
+  }
+  watch() {
+    this.sizer?.disconnect();
+    const win = this.pane.ownerDocument.defaultView;
+    this.sizer = new win.ResizeObserver(() => {
       if (this.pane.clientWidth === this.width) return;
       this.width = this.pane.clientWidth;
       this.list.querySelectorAll("textarea").forEach(Editor.fit);
     });
     this.sizer.observe(this.pane);
-  }
-  get visible() {
-    return !this.root.hidden;
   }
   show(page) {
     this.page = page;
@@ -3714,7 +4065,6 @@ class ListView {
     this.pane.scrollTop = 0;
   }
   render() {
-    if (!this.visible) return;
     const t = USER_SETTINGS.text;
     const here = this.editor.blocksOn(this.page);
     const shown = here.filter((b) => !b.hidden);
@@ -3733,17 +4083,19 @@ class ListView {
   }
   refresh(focus) {
     const top = this.pane.scrollTop;
-    const active = this.list.contains(document.activeElement) ? document.activeElement.closest(".card")?.dataset.id : null;
+    const focused = this.list.ownerDocument.activeElement;
+    const active = this.list.contains(focused) ? focused.closest(".card")?.dataset.id : null;
     this.render();
     this.pane.scrollTop = top;
     if (active && !focus?.quiet) this.cardOf(active)?.scrollIntoView({ block: "nearest" });
   }
   sync() {
     const blocks = new Map(this.editor.doc.blocks.map((b) => [b.id, b]));
+    const focused = this.list.ownerDocument.activeElement;
     for (const a of this.list.querySelectorAll("textarea")) {
       const b = blocks.get(a.closest(".card").dataset.id);
       const value = (a.name === "cell" ? b?.rows?.[a.dataset.row]?.[a.dataset.col]?.t : b?.[a.name]) || "";
-      if (a === document.activeElement || a.value === value) continue;
+      if (a === focused || a.value === value) continue;
       a.value = value;
       Editor.fit(a);
     }
@@ -3771,38 +4123,33 @@ class Editor {
     this.app = app;
     this.selected = null;
     this.drawing = null;
-    this.active = 0;
     this.layout = new PaneLayout();
-    this.pageViews = [0, 1].map((i) => new PageView(this, i));
-    this.listViews = [0, 1].map((i) => new ListView(this, i));
-    this.panes = [
-      new SplitPane("page", this.layout, this.pageViews, (v) => this.openSecond(v, this.listViews, 1)),
-      new SplitPane("list", this.layout, this.listViews, (v) => this.openSecond(v, this.pageViews, 0))
+    this.pageView = new PageView(this);
+    this.listView = new ListView(this);
+    const handle = UI.byId("main-splitter");
+    this.splitter = new Splitter(handle, { box: UI.byId("view-edit"), across: () => true, value: () => this.layout.state.main, change: (v) => this.layout.set({ main: v }) });
+    this.pops = [
+      new PopOut(this, { kind: "page", view: this.pageView, back: (pane) => handle.before(pane) }),
+      new PopOut(this, { kind: "list", view: this.listView, back: (pane) => handle.after(pane) })
     ];
-    this.splitter = new Splitter(UI.byId("main-splitter"), { box: UI.byId("view-edit"), across: () => true, value: () => this.layout.state.main, change: (v) => this.layout.set({ main: v }) });
     this.bindings = [];
     const on = (node, name, fn) => { node.addEventListener(name, fn); this.bindings.push([node, name, fn]); };
     on(UI.byId("btn-add-figure"), "click", () => this.startDraw(null));
     on(UI.byId("btn-add-text"), "click", () => this.addText());
-    on(UI.byId("show-readings"), "change", () => this.listViews.forEach((v) => v.render()));
-    on(UI.byId("fit-whole"), "change", (e) => { this.layout.set({ whole: e.target.checked }); this.renderPages(); });
-    UI.byId("fit-whole").checked = this.layout.state.whole;
-    for (const v of this.pageViews) {
-      on(v.layer, "pointerdown", (e) => this.pointerDown(e, v));
-      on(v.layer, "pointermove", (e) => this.pointerMove(e));
-      on(v.layer, "pointerup", (e) => this.pointerUp(e));
-    }
-    for (const v of this.listViews) {
-      on(v.root, "pointerdown", () => { this.active = v.index; });
-      on(v.list, "click", (e) => this.onClick(e));
-      on(v.list, "focusin", (e) => { this.active = v.index; const c = e.target.closest(".card"); if (c) this.select(c.dataset.id, "list"); });
-      on(v.list, "change", (e) => this.onChange(e));
-      on(v.list, "input", (e) => { if (e.target.matches("textarea")) Editor.fit(e.target); });
-      on(v.list, "dragstart", (e) => this.dragStart(e));
-      on(v.list, "dragover", (e) => this.dragOver(e, v));
-      on(v.list, "drop", (e) => this.dragDrop(e, v));
-      on(v.list, "dragend", () => this.dragEnd());
-    }
+    on(UI.byId("show-readings"), "change", () => this.listView.render());
+    const { layer } = this.pageView;
+    on(layer, "pointerdown", (e) => this.pointerDown(e));
+    on(layer, "pointermove", (e) => this.pointerMove(e));
+    on(layer, "pointerup", (e) => this.pointerUp(e));
+    const { list } = this.listView;
+    on(list, "click", (e) => this.onClick(e));
+    on(list, "focusin", (e) => { const c = e.target.closest(".card"); if (c) this.select(c.dataset.id, "list"); });
+    on(list, "change", (e) => this.onChange(e));
+    on(list, "input", (e) => { if (e.target.matches("textarea")) Editor.fit(e.target); });
+    on(list, "dragstart", (e) => this.dragStart(e));
+    on(list, "dragover", (e) => this.dragOver(e));
+    on(list, "drop", (e) => this.dragDrop(e));
+    on(list, "dragend", () => this.dragEnd());
     on(document, "keydown", (e) => { if (e.key === "Escape" && this.drawing) this.endDraw(); });
     on(UI.byId("token-form"), "submit", (e) => this.saveToken(e));
   }
@@ -3810,44 +4157,30 @@ class Editor {
     return this.app.doc;
   }
   get page() {
-    return this.activeList.page;
-  }
-  get activeList() {
-    const v = this.listViews[this.active];
-    return v.visible ? v : this.listViews[0];
+    return this.listView.page;
   }
   open() {
-    this.selected = null;
-    this.active = 0;
-    const first = this.doc.blocks.find((b) => !b.hidden)?.page || 0;
-    this.showPage(first);
-    this.showPage(first, 1);
+    this.pageView.setZoom(1);
+    this.showPage(this.doc.blocks.find((b) => !b.hidden)?.page || 0);
   }
-  openSecond(view, others, ahead) {
-    if (!this.doc) return;
-    const mate = others[1];
-    const first = view instanceof PageView ? this.pageViews[0] : this.listViews[0];
-    view.show(mate.visible ? mate.page : this.clamp(first.page + ahead));
+  gather() {
+    for (const p of this.pops) p.close();
   }
   clamp(p) {
     return Math.min(BookDoc.pageCount(this.doc) - 1, Math.max(0, p));
   }
-  shows(page) {
-    return this.listViews.some((v) => v.visible && v.page === page);
-  }
-  showPage(p, index = 0) {
+  showPage(p) {
     if (!this.doc) return;
     const page = this.clamp(p);
     this.selected = null;
     this.endDraw();
-    this.pageViews[index].show(page);
-    this.listViews[index].show(page);
-    for (const v of [...this.pageViews, ...this.listViews]) v.mark(null);
+    this.pageView.show(page);
+    this.listView.show(page);
     UI.byId("btn-add-figure").disabled = !this.app.pdfData;
   }
   renderPages() {
     UI.byId("btn-add-figure").disabled = !this.app.pdfData;
-    for (const v of this.pageViews) v.render();
+    this.pageView.render();
   }
   blocksOn(page) {
     return this.doc.blocks.filter((b) => b.page === page);
@@ -3985,22 +4318,16 @@ class Editor {
   }
   refresh(focus) {
     if (!this.doc) return;
-    for (const v of this.pageViews) if (v.visible) v.renderLayer();
-    const light = focus?.quiet && !UI.byId("show-readings").checked;
-    for (const v of this.listViews) if (v.visible) light ? v.sync() : v.refresh(focus);
+    this.pageView.renderLayer();
+    if (focus?.quiet && !UI.byId("show-readings").checked) this.listView.sync(); else this.listView.refresh(focus);
   }
-  select(id, from, index = 0) {
+  select(id, from) {
     if (this.selected === id && from !== "page") return;
     this.selected = id;
-    const page = this.doc.blocks.find((b) => b.id === id)?.page;
-    if (from === "page") {
-      const open = this.listViews.filter((v) => v.visible && v.page === page);
-      const view = open.find((v) => v.index === index) || open[0] || this.listViews[0];
-      if (view.page !== page) view.show(page);
-      view.reveal(id);
-    }
-    for (const v of [...this.listViews, ...this.pageViews]) v.mark(id);
-    if (from !== "page") for (const v of this.pageViews) if (v.visible && v.page === page) v.reveal();
+    if (from === "page") this.listView.reveal(id);
+    this.listView.mark(id);
+    this.pageView.mark(id);
+    if (from !== "page") this.pageView.reveal();
   }
   // CHANGES
   onChange(e) {
@@ -4095,8 +4422,8 @@ class Editor {
   addText() {
     const id = this.app.nextId();
     this.insert({ id, type: "para", page: this.page, regions: [], text: "" });
-    this.select(id, "page", this.activeList.index);
-    this.activeList.cardOf(id)?.querySelector("textarea").focus();
+    this.select(id, "page");
+    this.listView.cardOf(id)?.querySelector("textarea").focus();
   }
   insert(block) {
     const list = [...this.doc.blocks];
@@ -4110,7 +4437,9 @@ class Editor {
     this.token = { id: b.id, ...btn.dataset };
     UI.byId("token-title").textContent = USER_SETTINGS.text.tokenTitle(btn.dataset.s);
     UI.byId("token-reading").value = btn.dataset.r;
-    UI.byId("token-dialog").showModal();
+    const dialog = UI.byId("token-dialog");
+    btn.ownerDocument.body.append(dialog);
+    dialog.showModal();
     UI.byId("token-reading").select();
   }
   saveToken(e) {
@@ -4133,27 +4462,27 @@ class Editor {
     e.dataTransfer.setData("text/plain", card.dataset.id);
     e.dataTransfer.setDragImage(card, 10, 10);
   }
-  dropPoint(e, view) {
-    const cards = [...view.list.querySelectorAll(":scope > .card")];
+  dropPoint(e) {
+    const cards = [...this.listView.list.querySelectorAll(":scope > .card")];
     return cards.find((c) => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; }) || null;
   }
-  droppable(view) {
-    return this.dragging && this.doc.blocks.find((b) => b.id === this.dragging)?.page === view.page;
+  droppable() {
+    return this.dragging && this.doc.blocks.find((b) => b.id === this.dragging)?.page === this.page;
   }
   clearDrop() {
-    for (const v of this.listViews) v.list.querySelectorAll(".drop-before, .drop-after").forEach((n) => n.classList.remove("drop-before", "drop-after"));
+    this.listView.list.querySelectorAll(".drop-before, .drop-after").forEach((n) => n.classList.remove("drop-before", "drop-after"));
   }
-  dragOver(e, view) {
-    if (!this.droppable(view)) return;
+  dragOver(e) {
+    if (!this.droppable()) return;
     e.preventDefault();
     this.clearDrop();
-    const c = this.dropPoint(e, view);
-    if (c) c.classList.add("drop-before"); else [...view.list.querySelectorAll(":scope > .card")].pop()?.classList.add("drop-after");
+    const c = this.dropPoint(e);
+    if (c) c.classList.add("drop-before"); else [...this.listView.list.querySelectorAll(":scope > .card")].pop()?.classList.add("drop-after");
   }
-  dragDrop(e, view) {
-    if (!this.droppable(view)) return;
+  dragDrop(e) {
+    if (!this.droppable()) return;
     e.preventDefault();
-    const before = this.dropPoint(e, view)?.dataset.id;
+    const before = this.dropPoint(e)?.dataset.id;
     const id = this.dragging;
     this.dragEnd();
     if (before !== id) this.moveBlock(id, before);
@@ -4165,38 +4494,35 @@ class Editor {
   // REGION
   startDraw(id) {
     const t = USER_SETTINGS.text;
-    const page = id && this.doc.blocks.find((b) => b.id === id).page;
-    if (id && !this.pageViews.some((v) => v.visible && v.page === page)) this.pageViews[0].show(page);
     this.drawing = { id };
-    for (const v of this.pageViews) v.layer.classList.toggle("drawing", !id || v.page === page);
+    this.pageView.layer.classList.add("drawing");
     UI.byId("draw-note").textContent = id ? t.drawFix : t.drawAdd;
     UI.byId("draw-note").hidden = false;
   }
   endDraw() {
     this.drawing?.box?.remove();
     this.drawing = null;
-    for (const v of this.pageViews) v.layer.classList.remove("drawing");
+    this.pageView.layer.classList.remove("drawing");
     UI.byId("draw-note").hidden = true;
   }
   point(e) {
-    const r = this.drawing.view.layer.getBoundingClientRect();
+    const r = this.pageView.layer.getBoundingClientRect();
     const c = (v) => Math.min(1, Math.max(0, v));
     return { x: c((e.clientX - r.left) / r.width), y: c((e.clientY - r.top) / r.height) };
   }
-  pointerDown(e, view) {
+  pointerDown(e) {
+    const { layer } = this.pageView;
     if (!this.drawing) {
-      const hits = [...view.layer.querySelectorAll(".region")].filter((n) => { const r = n.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+      const hits = [...layer.querySelectorAll(".region")].filter((n) => { const r = n.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
       const top = hits.sort((a, b) => a.offsetWidth * a.offsetHeight - b.offsetWidth * b.offsetHeight)[0];
-      if (top) this.select(top.dataset.id, "page", view.index);
+      if (top) { this.select(top.dataset.id, "page"); this.app.output.follow(top.dataset.id); }
       return;
     }
-    if (!view.layer.classList.contains("drawing")) return;
     e.preventDefault();
-    view.layer.setPointerCapture(e.pointerId);
-    this.drawing.view = view;
+    layer.setPointerCapture(e.pointerId);
     this.drawing.start = this.point(e);
     this.drawing.box = UI.el("div", "rubber");
-    view.layer.append(this.drawing.box);
+    layer.append(this.drawing.box);
   }
   pointerMove(e) {
     if (!this.drawing?.start) return;
@@ -4206,12 +4532,12 @@ class Editor {
   rectTo(e) {
     const a = this.drawing.start;
     const b = this.point(e);
-    return { p: this.drawing.view.page, x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+    return { p: this.pageView.page, x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
   }
   async pointerUp(e) {
     if (!this.drawing?.start) return;
     const r = this.rectTo(e);
-    const { id, view } = this.drawing;
+    const { id } = this.drawing;
     this.endDraw();
     if (r.w < USER_SETTINGS.figure.minDrag || r.h < USER_SETTINGS.figure.minDrag) return;
     const asset = await this.addAsset(r);
@@ -4219,7 +4545,7 @@ class Editor {
     else {
       const fresh = this.app.nextId();
       this.insert({ id: fresh, type: "figure", page: r.p, regions: [r], asset });
-      this.select(fresh, "page", view.index);
+      this.select(fresh, "page");
     }
   }
   async addAsset(r) {
@@ -4233,7 +4559,7 @@ class Editor {
   }
   destroy() {
     this.splitter.destroy();
-    for (const x of [...this.panes, ...this.pageViews, ...this.listViews]) x.destroy();
+    for (const x of [...this.pops, this.pageView, this.listView]) x.destroy();
     for (const [node, name, fn] of this.bindings) node.removeEventListener(name, fn);
   }
 }
@@ -4338,6 +4664,10 @@ class OutputPanel {
     on(UI.byId("preview-close"), "click", () => this.close());
     on(UI.byId("preview-width"), "click", (e) => { const b = e.target.closest("button"); if (b) this.setWidth(b.dataset.width); });
     on(document, "keydown", (e) => { if (e.key === "Escape") this.close(); });
+    on(UI.byId("preview-side"), "click", (e) => { const b = e.target.closest("button"); if (b) this.setSide(b.dataset.side === "on"); });
+    const { layout } = app.editor;
+    this.splitter = new Splitter(UI.byId("preview-splitter"), { box: UI.byId("preview-body"), across: () => true, value: () => layout.state.compare, change: (v) => layout.set({ compare: v }) });
+    this.arrange();
     on(UI.byId("btn-export"), "click", () => this.open());
     on(UI.byId("export-split"), "change", () => this.renderSplit());
     on(UI.byId("export-run"), "click", () => this.export());
@@ -4347,9 +4677,60 @@ class OutputPanel {
     UI.byId("preview-frame").style.width = w ? `${w}px` : "100%";
     for (const b of UI.byId("preview-width").children) b.setAttribute("aria-pressed", String(b.dataset.width === kind));
   }
+  // PAGE AND PREVIEW SIDE BY SIDE
+  setSide(on) {
+    const { editor } = this.app;
+    editor.layout.set({ side: on });
+    this.arrange();
+    if (on) { editor.pageView.setZoom(1); this.track(); }
+  }
+  arrange() {
+    const { layout, pageView } = this.app.editor;
+    const on = layout.state.side && UI.byId("preview-dialog").open;
+    const pane = UI.byId("pane-page");
+    const here = pane.ownerDocument === document;
+    const slot = UI.byId("preview-page");
+    if (here && on !== slot.contains(pane)) {
+      if (on) slot.append(pane); else UI.byId("main-splitter").before(pane);
+      pageView.watch();
+    }
+    UI.byId("preview-body").classList.toggle("side", on && here);
+    for (const b of UI.byId("preview-side").children) b.setAttribute("aria-pressed", String((b.dataset.side === "on") === layout.state.side));
+  }
+  get book() {
+    return UI.byId("preview-dialog").open && this.app.editor.layout.state.side ? UI.byId("preview-frame").contentDocument : null;
+  }
+  follow(id) {
+    const node = this.book?.getElementById(id);
+    if (!node) return;
+    this.still = Date.now() + USER_SETTINGS.compareMs.still;
+    node.scrollIntoView();
+  }
+  followPage(page) {
+    const first = this.app.doc.blocks.find((b) => b.page === page && !b.hidden);
+    if (first) this.follow(first.id);
+  }
+  onScroll() {
+    if (Date.now() < this.still) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.track(), USER_SETTINGS.compareMs.track);
+  }
+  track() {
+    const { book } = this;
+    const { doc, editor } = this.app;
+    if (!book || !doc) return;
+    const edge = USER_SETTINGS.compareMs.edge;
+    const now = doc.blocks.find((b) => { const n = !b.hidden && book.getElementById(b.id); return n && n.getBoundingClientRect().bottom > edge; });
+    if (!now) return;
+    if (now.page !== editor.page) editor.showPage(now.page);
+    editor.pageView.mark(now.id);
+  }
   close() {
     if (!UI.byId("preview-dialog").open) return;
+    clearTimeout(this.timer);
     UI.byId("preview-dialog").close();
+    this.arrange();
+    UI.byId("preview-frame").onload = null;
     UI.byId("preview-frame").removeAttribute("srcdoc");
     document.body.classList.remove("previewing");
     this.app.renderSteps();
@@ -4366,9 +4747,15 @@ class OutputPanel {
       const near = app.doc.blocks.find((b) => b.page >= app.editor.page && !b.hidden);
       const html = this.build(app.doc);
       const frame = UI.byId("preview-frame");
-      frame.onload = () => { if (near) frame.contentDocument?.getElementById(near.id)?.scrollIntoView(); };
+      frame.onload = () => {
+        if (near) frame.contentDocument?.getElementById(near.id)?.scrollIntoView();
+        frame.contentWindow.addEventListener("scroll", () => this.onScroll(), { passive: true });
+        this.track();
+      };
       frame.srcdoc = html;
       UI.byId("preview-dialog").show();
+      this.arrange();
+      if (app.editor.layout.state.side) app.editor.pageView.setZoom(1);
       document.body.classList.add("previewing");
       app.renderSteps();
     });
@@ -4412,6 +4799,8 @@ class OutputPanel {
     this.app.notice(t.exported(parts.length));
   }
   destroy() {
+    clearTimeout(this.timer);
+    this.splitter.destroy();
     for (const [node, name, fn] of this.bindings) node.removeEventListener(name, fn);
   }
 }
