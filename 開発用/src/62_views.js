@@ -310,7 +310,7 @@ class CardSorter {
   press(e) {
     this.moved = false;
     const head = e.target.closest(".card:not([data-hidden]) .card-head");
-    if (!head || e.button !== 0 || this.id || (e.pointerType === "touch" && !e.target.closest(".grip"))) return;
+    if (!head || e.target.closest("button") || e.button !== 0 || this.id || (e.pointerType === "touch" && !e.target.closest(".grip"))) return;
     this.ready = { id: head.closest(".card").dataset.id, y: e.clientY, pointer: e.pointerId };
   }
   move(e) {
@@ -489,17 +489,20 @@ class ListView {
     const active = this.list.contains(focused) ? focused.closest(".card")?.dataset.id : null;
     const was = new Map(this.shownCards().map((c) => [c.dataset.id, c.offsetTop]));
     this.render();
-    this.pane.scrollTop = top;
-    this.slide(was);
+    const held = this.hold && this.cardOf(this.hold);
+    this.hold = null;
+    this.pane.scrollTop = top + (held ? held.offsetTop - was.get(held.dataset.id) : 0);
+    this.slide(was, this.pane.scrollTop - top);
+    if (held) return;
     const to = focus?.id || (!focus?.quiet && active);
     if (to) this.cardOf(to)?.scrollIntoView({ block: "nearest" });
   }
-  slide(was) {
+  slide(was, shift) {
     const now = this.shownCards();
     const kept = now.filter((c) => was.has(c.dataset.id));
     if (!kept.some((c, i) => i && was.get(c.dataset.id) < was.get(kept[i - 1].dataset.id))) return;
     const tops = kept.map((c) => c.offsetTop);
-    kept.forEach((c, i) => CardSorter.slide(c, was.get(c.dataset.id) - tops[i]));
+    kept.forEach((c, i) => CardSorter.slide(c, was.get(c.dataset.id) - tops[i] + shift));
   }
   sync() {
     const blocks = new Map(this.editor.doc.blocks.map((b) => [b.id, b]));

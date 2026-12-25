@@ -147,14 +147,17 @@ body.previewing .edit-only { display: none; }
 .page-none p { margin: 0; }
 @media (prefers-color-scheme: dark) { .kind { --tint: 45%; } }
 /* ===== TOOLS ===== */
-#list-tools { flex: none; display: grid; gap: 6px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+#list-tools { flex: none; display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
 .tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; }
 .tool-row button { min-height: 30px; padding: 0 11px; font-size: var(--fs-s); }
 .tool-row select { width: 136px; min-height: 30px; margin-right: 6px; font-size: var(--fs-s); font-weight: 600; }
 .tool-row select:disabled { opacity: .7; }
-.tool-name { flex: none; width: 56px; color: var(--muted); font-size: var(--fs-s); font-weight: 600; }
-.tool-row button[data-act="box"] { min-width: 122px; }
-.tool-row button[aria-pressed="true"] { background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary-line); }
+.tool-name { flex: none; margin-right: 4px; color: var(--muted); font-size: var(--fs-s); font-weight: 600; }
+.tool-row[data-for] { margin-left: auto; }
+.card-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; margin-left: auto; }
+.card-tools .grip { margin-left: 7px; }
+.card-tools button { min-height: 27px; padding: 0 6px; font-size: var(--fs-s); }
+.card-tools button[aria-pressed="true"] { background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary-line); }
 .badge { --c: var(--c-para); flex: none; min-width: 26px; padding: 2px 7px; border-radius: 999px; background: var(--c); color: var(--on-badge); font-family: var(--num-font); font-size: var(--fs-s); font-weight: 700; text-align: center; }
 .badge[data-type="heading"] { --c: var(--c-heading); }
 .badge[data-type="note"] { --c: var(--c-note); }
@@ -173,7 +176,7 @@ body.previewing .edit-only { display: none; }
 .sorting { user-select: none; }
 .sorting .card-head { cursor: grabbing; }
 .box-group:not(:has(.card)) { display: none; }
-.card-head { user-select: none; display: flex; align-items: center; gap: 8px; min-height: 38px; }
+.card-head { user-select: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 0; min-height: 38px; }
 .card:not([data-hidden]) .card-head { cursor: grab; }
 .card .badge { --c: inherit; background: var(--c); }
 .kind { color: color-mix(in srgb, #ffffff var(--tint, 0%), var(--c)); font-size: var(--fs-s); font-weight: 700; white-space: nowrap; }
@@ -181,7 +184,7 @@ body.previewing .edit-only { display: none; }
 .grip { touch-action: none; width: 14px; height: 14px; background: radial-gradient(circle, var(--muted) 1.4px, transparent 1.6px) 0 0 / 7px 5px; opacity: .6; }
 .pair { display: grid; gap: 8px 14px; align-items: start; }
 @container (min-width: 760px) { .card .pair:not(td > *, th > *) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.shown { min-height: 34px; padding: 4px 10px; border-radius: var(--radius-xs); background: var(--section-head); line-height: 1.9; overflow-wrap: anywhere; cursor: text; }
+.shown { white-space: pre-line; min-height: 34px; padding: 4px 10px; border-radius: var(--radius-xs); background: var(--section-head); line-height: 1.9; overflow-wrap: anywhere; cursor: text; }
 .shown rt { font-size: 9px; }
 .shown sup { margin: 0 2px; line-height: 1; font-weight: 700; color: var(--primary-line); }
 .card[data-type="heading"] :is(.shown, textarea) { font-size: 16px; font-weight: 700; }
@@ -210,7 +213,7 @@ body.previewing .edit-only { display: none; }
 .table-wrap textarea { border: 0; border-radius: 0; background: transparent; }
 .table-wrap th :is(textarea, .shown) { font-weight: 700; }
 .tokens { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
-.tokens p { margin: 4px 0; line-height: 2.5; }
+.tokens p { white-space: pre-line; margin: 4px 0; line-height: 2.5; }
 .token { display: inline; min-height: 0; padding: 0 2px; border-radius: 4px; background: var(--control); font-weight: 400; line-height: inherit; white-space: normal; }
 .token[data-src="doubt"] { background: var(--warn-soft); color: var(--on-warn-soft); }
 .token[data-src="none"] { background: var(--danger-soft); }

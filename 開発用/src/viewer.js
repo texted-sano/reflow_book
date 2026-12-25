@@ -98,7 +98,10 @@
         above.push(level);
         const a = document.createElement("a");
         a.href = `#${h.id}`;
-        a.append(...[...h.cloneNode(true).childNodes]);
+        const label = document.createElement("span");
+        label.append(...h.cloneNode(true).childNodes);
+        label.querySelectorAll("br").forEach((x) => x.replaceWith(" "));
+        a.append(label);
         a.querySelectorAll("a").forEach((x) => x.replaceWith(...x.childNodes));
         a.addEventListener("click", () => { if (narrow()) display.set({ side: false }); });
         this.items.push({ h, a });

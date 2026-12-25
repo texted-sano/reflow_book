@@ -154,14 +154,17 @@ body.previewing .edit-only { display: none; }
 .page-none p { margin: 0; }
 @media (prefers-color-scheme: dark) { .kind { --tint: 45%; } }
 /* ===== TOOLS ===== */
-#list-tools { flex: none; display: grid; gap: 6px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+#list-tools { flex: none; display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
 .tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; }
 .tool-row button { min-height: 30px; padding: 0 11px; font-size: var(--fs-s); }
 .tool-row select { width: 136px; min-height: 30px; margin-right: 6px; font-size: var(--fs-s); font-weight: 600; }
 .tool-row select:disabled { opacity: .7; }
-.tool-name { flex: none; width: 56px; color: var(--muted); font-size: var(--fs-s); font-weight: 600; }
-.tool-row button[data-act="box"] { min-width: 122px; }
-.tool-row button[aria-pressed="true"] { background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary-line); }
+.tool-name { flex: none; margin-right: 4px; color: var(--muted); font-size: var(--fs-s); font-weight: 600; }
+.tool-row[data-for] { margin-left: auto; }
+.card-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; margin-left: auto; }
+.card-tools .grip { margin-left: 7px; }
+.card-tools button { min-height: 27px; padding: 0 6px; font-size: var(--fs-s); }
+.card-tools button[aria-pressed="true"] { background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary-line); }
 .badge { --c: var(--c-para); flex: none; min-width: 26px; padding: 2px 7px; border-radius: 999px; background: var(--c); color: var(--on-badge); font-family: var(--num-font); font-size: var(--fs-s); font-weight: 700; text-align: center; }
 .badge[data-type="heading"] { --c: var(--c-heading); }
 .badge[data-type="note"] { --c: var(--c-note); }
@@ -180,7 +183,7 @@ body.previewing .edit-only { display: none; }
 .sorting { user-select: none; }
 .sorting .card-head { cursor: grabbing; }
 .box-group:not(:has(.card)) { display: none; }
-.card-head { user-select: none; display: flex; align-items: center; gap: 8px; min-height: 38px; }
+.card-head { user-select: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 0; min-height: 38px; }
 .card:not([data-hidden]) .card-head { cursor: grab; }
 .card .badge { --c: inherit; background: var(--c); }
 .kind { color: color-mix(in srgb, #ffffff var(--tint, 0%), var(--c)); font-size: var(--fs-s); font-weight: 700; white-space: nowrap; }
@@ -188,7 +191,7 @@ body.previewing .edit-only { display: none; }
 .grip { touch-action: none; width: 14px; height: 14px; background: radial-gradient(circle, var(--muted) 1.4px, transparent 1.6px) 0 0 / 7px 5px; opacity: .6; }
 .pair { display: grid; gap: 8px 14px; align-items: start; }
 @container (min-width: 760px) { .card .pair:not(td > *, th > *) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.shown { min-height: 34px; padding: 4px 10px; border-radius: var(--radius-xs); background: var(--section-head); line-height: 1.9; overflow-wrap: anywhere; cursor: text; }
+.shown { white-space: pre-line; min-height: 34px; padding: 4px 10px; border-radius: var(--radius-xs); background: var(--section-head); line-height: 1.9; overflow-wrap: anywhere; cursor: text; }
 .shown rt { font-size: 9px; }
 .shown sup { margin: 0 2px; line-height: 1; font-weight: 700; color: var(--primary-line); }
 .card[data-type="heading"] :is(.shown, textarea) { font-size: 16px; font-weight: 700; }
@@ -217,7 +220,7 @@ body.previewing .edit-only { display: none; }
 .table-wrap textarea { border: 0; border-radius: 0; background: transparent; }
 .table-wrap th :is(textarea, .shown) { font-weight: 700; }
 .tokens { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
-.tokens p { margin: 4px 0; line-height: 2.5; }
+.tokens p { white-space: pre-line; margin: 4px 0; line-height: 2.5; }
 .token { display: inline; min-height: 0; padding: 0 2px; border-radius: 4px; background: var(--control); font-weight: 400; line-height: inherit; white-space: normal; }
 .token[data-src="doubt"] { background: var(--warn-soft); color: var(--on-warn-soft); }
 .token[data-src="none"] { background: var(--danger-soft); }
@@ -318,7 +321,7 @@ td.num { text-align: right; }
 <section class="pane" id="pane-list" aria-label="読む順番と内容">
 <div class="area-bar"><span class="area-title">上から読む順番</span><button id="btn-add-text" type="button">文章を足す</button><span class="spacer"></span><label class="switch"><input id="show-readings" type="checkbox">漢字の読み</label><button id="pop-list" type="button">別ウィンドウで開く</button></div>
 <div id="list-tools" role="toolbar" aria-label="選んだブロックの編集">
-<div class="tool-row"><span class="tool-name">ブロック</span><span id="tool-no" class="badge"></span><select id="tool-type" aria-label="種類" title="種類を変える"></select><button type="button" data-act="up" title="1つ上へ動かす（Alt+↑）">↑ 上へ</button><button type="button" data-act="down" title="1つ下へ動かす（Alt+↓）">↓ 下へ</button><button type="button" data-act="merge" title="1つ前のブロックとつなげて、1つにする">前とつなぐ</button><button type="button" data-act="box" aria-pressed="false" title="コラムや史料のように、枠で囲んで表示するまとまりに入れる">囲み記事に入れる</button><button type="button" data-act="hide" title="書き出すHTMLに出さないようにします。一覧のいちばん下から戻せます">隠す</button></div>
+<div class="tool-row"><span class="tool-name">ブロック</span><span id="tool-no" class="badge"></span><select id="tool-type" aria-label="種類" title="種類を変える"></select></div>
 <div class="tool-row" data-for="text"><span class="tool-name">文章</span><button type="button" data-act="bold" title="選んだ文字を太字にする、または太字をやめる（Ctrl+B）">太字</button><button type="button" data-act="ruby" title="選んだ漢字にルビを付ける">ルビ</button><button type="button" data-act="split" title="カーソルの位置で、2つのブロックに分ける">カーソルの位置で分ける</button></div>
 <div class="tool-row" data-for="figure"><span class="tool-name">図</span><button type="button" data-act="recut" title="紙面の上で、図にする範囲をドラッグし直す">範囲を選び直す</button></div>
 <div class="tool-row" data-for="table"><span class="tool-name">表</span><button type="button" data-act="head-row" title="1行目を見出しにする、または見出しをやめる">1行目の見出しを切り替える</button><button type="button" data-act="to-image" title="表を1枚の画像として出す">図に変える</button></div>
@@ -331,13 +334,13 @@ td.num { text-align: right; }
 <div id="drop-cover" hidden><p>ここにドロップして開く</p></div>
 <dialog id="help-dialog" aria-labelledby="help-title"><div class="dlg-head"><h2 id="help-title">使い方</h2><button type="button" data-close>閉じる</button></div><div class="dlg-body help">
 <h3>編集の進め方</h3>
-<ol><li>左の紙面か右の一覧で、直したいブロックを選びます。番号が読む順番です。</li><li>文章は枠線のある欄で直します。灰色の欄には、ルビや太字を付けた仕上がりがすぐに出ます。種類や順番は、一覧の上のボタンで変えます。カードの上の部分をドラッグしても並べ替えられます。</li><li>「プレビュー」で確かめ、「HTMLを書き出す」を押します。</li></ol>
+<ol><li>左の紙面か右の一覧で、直したいブロックを選びます。番号が読む順番です。</li><li>文章は枠線のある欄で直します。灰色の欄には、ルビや太字を付けた仕上がりがすぐに出ます。順番は、カードの右上のボタンか、カードの上の部分のドラッグで変えます。種類、太字、ルビは、一覧の上で変えます。</li><li>「プレビュー」で確かめ、「HTMLを書き出す」を押します。</li></ol>
 <h3>ことばの意味</h3>
-<dl><dt>側注</dt><dd>本文の横や下にある、用語解説や補足です。青い枠に入れて表示します。</dd><dt>囲み記事</dt><dd>コラムや史料など、本文と分けて枠で囲んで表示するまとまりです。</dd><dt>隠した内容</dt><dd>柱やページ番号など、HTMLに出さないものです。一覧のいちばん下から戻せます。</dd></dl>
+<dl><dt>側注</dt><dd>本文の横や下にある、用語解説や補足です。青い枠に入れて表示します。</dd><dt>囲み記事</dt><dd>コラムや史料など、本文と分けて枠で囲んで表示するまとまりです。続けて別の囲み記事にするときは、「ここから別の囲み」を押します。</dd><dt>隠した内容</dt><dd>柱やページ番号など、HTMLに出さないものです。一覧のいちばん下から戻せます。</dd></dl>
 <h3>文章の中の記号</h3>
 <dl><dt><code>**太字**</code></dt><dd>太字</dd><dt><code>｜漢字《かんじ》</code></dt><dd>ルビ</dd><dt><code>｜市場《=いちば》</code></dt><dd>読みだけを決める（ルビは出ない）</dd><dt><code>^1^</code></dt><dd>小さな上付き文字</dd></dl>
 <h3>キー操作</h3>
-<dl><dt>Alt + ↑ / ↓</dt><dd>選んだブロックを上下に動かす</dd><dt>Ctrl + B</dt><dd>選んだ文字を太字にする</dd><dt>Ctrl + Z / Ctrl + Y</dt><dd>元に戻す / やり直す</dd><dt>Esc</dt><dd>選ぶのをやめる</dd></dl>
+<dl><dt>Enter</dt><dd>ブロックを分けずに、文章の途中で改行する</dd><dt>Alt + ↑ / ↓</dt><dd>選んだブロックを上下に動かす</dd><dt>Ctrl + B</dt><dd>選んだ文字を太字にする</dd><dt>Ctrl + Z / Ctrl + Y</dt><dd>元に戻す / やり直す</dd><dt>Esc</dt><dd>選ぶのをやめる</dd></dl>
 </div></dialog>
 <dialog id="range-dialog" aria-labelledby="range-title"><form method="dialog"><div class="dlg-head"><h2 id="range-title">変換するページ</h2></div><div class="dlg-body"><p id="range-note"></p><div class="range"><input id="range-from" type="number" min="1" aria-label="最初のページ"><span>から</span><input id="range-to" type="number" min="1" aria-label="最後のページ"><span>まで</span></div><p id="range-error" role="alert"></p></div><div class="dialog-foot"><button type="button" data-close>やめる</button><button class="primary" value="ok">変換する</button></div></form></dialog>
 <dialog id="token-dialog" aria-labelledby="token-title"><form id="token-form" method="dialog"><div class="dlg-head"><h2 id="token-title"></h2></div><div class="dlg-body"><input id="token-reading" type="text" aria-label="読み" autocomplete="off"></div><div class="dialog-foot"><button type="button" data-close>やめる</button><button value="one">ここだけ直す</button><button class="primary" value="all">同じことばをすべて直す</button></div></form></dialog>
@@ -556,7 +559,10 @@ rt { font-size: .5em; }
         above.push(level);
         const a = document.createElement("a");
         a.href = `#${h.id}`;
-        a.append(...[...h.cloneNode(true).childNodes]);
+        const label = document.createElement("span");
+        label.append(...h.cloneNode(true).childNodes);
+        label.querySelectorAll("br").forEach((x) => x.replaceWith(" "));
+        a.append(label);
         a.querySelectorAll("a").forEach((x) => x.replaceWith(...x.childNodes));
         a.addEventListener("click", () => { if (narrow()) display.set({ side: false }); });
         this.items.push({ h, a });
@@ -826,7 +832,7 @@ const USER_SETTINGS = {
   markGlyph: /^[①-⓿❶-➓]/,
   markInside: /^(?:の|と|から|を|に|は|が|で|や|、|・|〜|～)/,
   markLabel: /^(?:\^([1-9][0-9]?|[A-Za-z])\^|\*\*([1-9][0-9]?)(\*\*)?　|([1-9][0-9]?)　|([①-⓿❶-➓]))[\s　]*/,
-  termLead: /^(\*\*(?!Q\*\*)(?:(?!\*\*).){2,}\*\*(?:（[^）]*）)?)[\s　]+(\S.*)$/,
+  termLead: /^(\*\*(?!Q\*\*)(?:(?!\*\*).){2,}\*\*(?:（[^）]*）)?)[\s　]+(\S[\s\S]*)$/,
   sectionPage: /^[0-9]{1,4}[-‐–−][0-9]{1,3}$/,
   yearHead: /^[0-9０-９]{3,4}年?$/,
   tightChar: /[、。，．（）「」➡]/,
@@ -954,8 +960,16 @@ const USER_SETTINGS = {
     furniture: "柱・ノンブル",
     boxHead: "囲み記事",
     boxHint: "HTMLでは、この範囲を枠で囲んで表示します",
-    boxIn: "囲み記事に入れる",
+    cardTools: {
+      up: ["↑ 上へ", "1つ上へ動かす（Alt+↑）"],
+      down: ["↓ 下へ", "1つ下へ動かす（Alt+↓）"],
+      merge: ["前とつなぐ", "1つ前のブロックとつなげて、1つにする"],
+      box: ["囲み記事に入れる", "コラムや史料のように、枠で囲んで表示するまとまりに入れる"],
+      hide: ["隠す", "書き出すHTMLに出さないようにします。一覧のいちばん下から戻せます"]
+    },
     boxOut: "囲み記事から出す",
+    boxCut: ["ここから別の囲み", "このブロックから下を、別の囲み記事に分ける"],
+    boxJoin: ["前の囲みとつなぐ", "すぐ上の囲み記事と合わせて、1つにする"],
     unpicked: "ブロックを選択",
     hiddenPicked: "隠した内容",
     needPick: { bold: "文章の欄で、太字にする文字を選んでから、押してください。", ruby: "文章の欄で、ルビを付ける漢字を選んでから、押してください。", split: "文章の欄の、分けたい所にカーソルを置いてから、押してください。" },
@@ -1048,7 +1062,7 @@ class TextTool {
 }
 
 class Markup {
-  static PATTERN = /｜([^《｜\n]+)《(=?)([^》\n]*)》|\*\*([^*\n]+)\*\*|\^([^^\n]{1,20})\^/g;
+  static PATTERN = /｜([^《｜\n]+)《(=?)([^》\n]*)》|\*\*([^*]+)\*\*|\^([^^\n]{1,20})\^/g;
   static parse(text, bold = false) {
     const runs = [];
     let at = 0;
@@ -1123,6 +1137,18 @@ class Markup {
       at = m.index + m[0].length;
     }
     return Math.min(text.length, at + n - seen);
+  }
+  static breakAt(text, pos) {
+    for (const m of text.matchAll(Markup.PATTERN)) {
+      const end = m.index + m[0].length;
+      if (pos <= m.index || pos >= end) continue;
+      if (m[4] === undefined || pos > end - 2) return end;
+      return pos < m.index + 2 ? m.index : m.index + 2 + Markup.breakAt(m[4], pos - m.index - 2);
+    }
+    return pos;
+  }
+  static lines(value) {
+    return value.replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "");
   }
   static safeCut(text, pos) {
     for (const m of text.matchAll(Markup.PATTERN)) if (pos > m.index && pos < m.index + m[0].length) return m.index + m[0].length;
@@ -3285,6 +3311,7 @@ class HtmlExporter {
     for (const t of joinTokens) {
       const s = chars.slice(t.start, t.end).map((x) => x.c).join("");
       if (closing && !/^[」』）)〉》】］”。！？!?]+$/.test(s)) { html += "</span>"; open = closing = false; }
+      if (s === "\n") { html += open ? "</span><br>" : "<br>"; open = closing = false; continue; }
       if (!open) { html += '<span class="s">'; open = true; }
       if (t.g) html += '<i class="g"></i>';
       const parts = segs(t.start, t.end);
@@ -3339,7 +3366,7 @@ class HtmlExporter {
       return `<figure class="table" id="${b.id}">${caption}<div class="scroll" tabindex="0"><table>${rows}</table></div></figure>`;
     }
     const a = assets.get(b.asset);
-    const img = a ? `<img data-asset="${esc(b.asset)}" src="${esc(a.url)}" width="${a.w}" height="${a.h}" style="max-width:min(100%,${Math.round(a.show)}px)" data-show="${Math.round(a.show)}" alt="${esc(Markup.plain(b.alt || ""))}">` : "";
+    const img = a ? `<img data-asset="${esc(b.asset)}" src="${esc(a.url)}" width="${a.w}" height="${a.h}" style="max-width:min(100%,${Math.round(a.show)}px)" data-show="${Math.round(a.show)}" alt="${esc(Markup.plain(b.alt || "").replace(/\n/g, " "))}">` : "";
     return `<figure id="${b.id}">${img}${b.alt ? `<p class="alt">${t(b.alt)}</p>` : ""}${caption}</figure>`;
   }
   // MARKS IN TEXT AND THEIR NOTES
@@ -3450,7 +3477,7 @@ ${this.hiddenAssets(doc, assets)}<script type="application/json" id="reflow-data
       if (!cur || (b.type === "heading" && !b.hidden && b.level <= level && cur.blocks.some((x) => !x.hidden))) {
         const lead = [];
         if (cur) while (cur.blocks.length && cur.blocks[cur.blocks.length - 1].page === b.page && cur.blocks[cur.blocks.length - 1].hidden) lead.unshift(cur.blocks.pop());
-        parts.push((cur = { title: b.type === "heading" ? Markup.plain(b.text) : "", blocks: lead }));
+        parts.push((cur = { title: b.type === "heading" ? Markup.plain(b.text).replace(/\n/g, " ") : "", blocks: lead }));
       }
       cur.blocks.push(b);
     }
@@ -4252,7 +4279,7 @@ class CardSorter {
   press(e) {
     this.moved = false;
     const head = e.target.closest(".card:not([data-hidden]) .card-head");
-    if (!head || e.button !== 0 || this.id || (e.pointerType === "touch" && !e.target.closest(".grip"))) return;
+    if (!head || e.target.closest("button") || e.button !== 0 || this.id || (e.pointerType === "touch" && !e.target.closest(".grip"))) return;
     this.ready = { id: head.closest(".card").dataset.id, y: e.clientY, pointer: e.pointerId };
   }
   move(e) {
@@ -4431,17 +4458,20 @@ class ListView {
     const active = this.list.contains(focused) ? focused.closest(".card")?.dataset.id : null;
     const was = new Map(this.shownCards().map((c) => [c.dataset.id, c.offsetTop]));
     this.render();
-    this.pane.scrollTop = top;
-    this.slide(was);
+    const held = this.hold && this.cardOf(this.hold);
+    this.hold = null;
+    this.pane.scrollTop = top + (held ? held.offsetTop - was.get(held.dataset.id) : 0);
+    this.slide(was, this.pane.scrollTop - top);
+    if (held) return;
     const to = focus?.id || (!focus?.quiet && active);
     if (to) this.cardOf(to)?.scrollIntoView({ block: "nearest" });
   }
-  slide(was) {
+  slide(was, shift) {
     const now = this.shownCards();
     const kept = now.filter((c) => was.has(c.dataset.id));
     if (!kept.some((c, i) => i && was.get(c.dataset.id) < was.get(kept[i - 1].dataset.id))) return;
     const tops = kept.map((c) => c.offsetTop);
-    kept.forEach((c, i) => CardSorter.slide(c, was.get(c.dataset.id) - tops[i]));
+    kept.forEach((c, i) => CardSorter.slide(c, was.get(c.dataset.id) - tops[i] + shift));
   }
   sync() {
     const blocks = new Map(this.editor.doc.blocks.map((b) => [b.id, b]));
@@ -4575,7 +4605,7 @@ class Editor {
   typing(area) {
     Editor.fit(area);
     const shown = area.parentElement.querySelector(".shown");
-    if (shown) Editor.paint(shown, area.value.replace(/\r?\n/g, ""));
+    if (shown) Editor.paint(shown, area.value);
   }
   static pair(b, at, label) {
     const n = UI.el("div", "pair");
@@ -4636,11 +4666,9 @@ class Editor {
       return card;
     }
     head.title = t.dragHint;
-    head.append(UI.el("span", "badge", String(no)), kind, UI.el("span", "spacer"));
+    head.append(UI.el("span", "badge", String(no)), kind);
     if (b.type === "figure" && !b.alt) head.append(UI.el("span", "chip", t.altShort));
-    const grip = UI.el("span", "grip");
-    grip.setAttribute("aria-hidden", "true");
-    head.append(grip);
+    head.append(this.cardTools(b));
     const readings = UI.byId("show-readings").checked;
     card.classList.toggle("reading", readings);
     if (b.type === "figure") this.figureBody(card, b);
@@ -4648,6 +4676,31 @@ class Editor {
     else card.append(Editor.pair(b, { name: "text" }, "文章"));
     if (readings) card.append(this.readings(b));
     return card;
+  }
+  cardTools(b) {
+    const t = USER_SETTINGS.text;
+    const { here, at } = this.neighbors(b);
+    const off = { up: at === 0, down: at === here.length - 1, merge: !Editor.isText(b) || !Editor.isText(here[at - 1]) };
+    const box = UI.el("span", "card-tools");
+    for (const [act, [text, title]] of Object.entries(t.cardTools)) {
+      const n = Editor.button(act, act === "box" && b.box ? t.boxOut : text, title);
+      n.disabled = !!off[act];
+      if (act === "box") n.setAttribute("aria-pressed", String(!!b.box));
+      box.append(n);
+      const above = act === "box" && b.box && this.above(b)?.box;
+      if (above) box.append(Editor.button("box-edge", ...(above === b.box ? t.boxCut : t.boxJoin)));
+    }
+    const grip = UI.el("span", "grip");
+    grip.setAttribute("aria-hidden", "true");
+    box.append(grip);
+    return box;
+  }
+  above(b) {
+    const shown = this.doc.blocks.filter((x) => !x.hidden);
+    return shown[shown.indexOf(b) - 1];
+  }
+  static isText(b) {
+    return /^(para|note|heading)$/.test(b?.type);
   }
   figureBody(card, b) {
     const a = this.app.assets.get(b.asset);
@@ -4698,13 +4751,10 @@ class Editor {
     const bar = UI.byId("list-tools");
     const type = UI.byId("tool-type");
     const no = UI.byId("tool-no");
-    const { here, at } = live ? this.neighbors(live) : { here: [], at: -1 };
-    const kind = !live || /^(para|note|heading)$/.test(live.type) ? "text" : live.type;
+    const at = live ? this.neighbors(live).at : -1;
+    const kind = !live || Editor.isText(live) ? "text" : live.type;
     for (const n of bar.querySelectorAll("[data-for]")) n.hidden = n.dataset.for !== kind;
     for (const n of bar.querySelectorAll("button")) n.disabled = !live;
-    const box = bar.querySelector('[data-act="box"]');
-    box.textContent = live?.box ? t.boxOut : t.boxIn;
-    box.setAttribute("aria-pressed", String(!!live?.box));
     no.textContent = live ? at + 1 : "–";
     type.disabled = !live;
     if (!live) { type.replaceChildren(UI.el("option", "", b ? t.hiddenPicked : t.unpicked)); return; }
@@ -4713,8 +4763,7 @@ class Editor {
     type.replaceChildren(...kinds.map((k) => { const o = UI.el("option", "", t.types[k]); o.value = k; return o; }));
     type.value = Editor.typeOf(live);
     type.disabled = kinds.length < 2;
-    const off = { up: at === 0, down: at === here.length - 1, merge: !/^(para|note|heading)$/.test(here[at - 1]?.type), recut: !this.app.pdfData, "to-image": !this.app.pdfData };
-    for (const [k, v] of Object.entries(off)) if (v) bar.querySelector(`[data-act="${k}"]`).disabled = true;
+    if (!this.app.pdfData) for (const n of bar.querySelectorAll('[data-act="recut"], [data-act="to-image"]')) n.disabled = true;
   }
   readings(b) {
     const box = UI.el("div", "tokens");
@@ -4761,13 +4810,13 @@ class Editor {
   }
   dirty(area) {
     const b = this.doc?.blocks.find((x) => x.id === area.closest(".card")?.dataset.id);
-    return !!b && area.value.replace(/\r?\n/g, "") !== Editor.valueOf(b, { ...area.dataset, name: area.name });
+    return !!b && Markup.lines(area.value) !== Editor.valueOf(b, { ...area.dataset, name: area.name });
   }
   keep(area) {
     if (!area.name || !this.dirty(area)) return;
-    const { name, value } = area;
+    const { name } = area;
     const b = this.doc.blocks.find((x) => x.id === area.closest(".card").dataset.id);
-    const v = value.replace(/\r?\n/g, "");
+    const v = Markup.lines(area.value);
     if (name === "cell") this.setCell(b, Number(area.dataset.row), Number(area.dataset.col), v); else this.app.updateBlock(b.id, { [name]: v }, true);
   }
   commit() {
@@ -4806,8 +4855,12 @@ class Editor {
     return n;
   }
   onKey(e) {
+    if (e.key === "Enter" && !e.isComposing && e.target.matches(".card textarea") && e.target.selectionStart === e.target.selectionEnd) {
+      const pos = Markup.breakAt(e.target.value, e.target.selectionStart);
+      if (pos !== e.target.selectionStart) e.target.setSelectionRange(pos, pos);
+    }
     const act = e.altKey && !e.ctrlKey ? { ArrowUp: "up", ArrowDown: "down" }[e.key] : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" ? "bold" : null;
-    if (act && this.block) { e.preventDefault(); if (!UI.byId("list-tools").querySelector(`[data-act="${act}"]`).disabled) this.act(act); }
+    if (act && this.block) { e.preventDefault(); this.act(act); }
     if (e.key === "Escape" && !this.drawing && !this.sorter.id && this.selected && !e.isComposing) this.select(null, "list");
   }
   setCell(b, row, col, t) {
@@ -4825,6 +4878,12 @@ class Editor {
     const at = shown.indexOf(b);
     const box = shown[at - 1]?.box || shown[at + 1]?.box || `s${this.doc.seq + 1}`;
     this.app.update({ seq: this.doc.seq + 1, blocks: this.doc.blocks.map((x) => (x === b ? { ...x, box } : x)) });
+  }
+  setBoxEdge(b, above) {
+    const seq = this.doc.seq + 1;
+    const from = above === b.box ? this.doc.blocks.indexOf(b) : 0;
+    const box = above === b.box ? `s${seq}` : above;
+    this.app.update({ seq, blocks: this.doc.blocks.map((x, i) => (i >= from && x.box === b.box ? { ...x, box } : x)) });
   }
   moveBlock(id, beforeId) {
     const list = [...this.doc.blocks];
@@ -4847,6 +4906,7 @@ class Editor {
     if (btn?.dataset.act === "token") this.openToken(b, btn);
     else if (btn?.dataset.act === "show") { this.selected = b.id; this.app.updateBlock(b.id, { hidden: undefined, role: undefined }); }
     else this.select(card.dataset.id, "list");
+    if (btn?.closest(".card-tools")) this.act(btn.dataset.act);
   }
   act(name) {
     const area = this.listView.cardOf(this.selected)?.querySelector('textarea[name="text"]');
@@ -4856,6 +4916,8 @@ class Editor {
     const b = this.block;
     if (!b) return;
     const { here, at } = this.neighbors(b);
+    if (/^(up|down)$/.test(name)) this.listView.hold = b.id;
+    if (name === "bold" && !Editor.isText(b)) return;
     const acts = {
       up: () => { if (at > 0) this.moveBlock(b.id, here[at - 1].id); },
       down: () => { if (at < here.length - 1) this.moveBlock(b.id, here[at + 2]?.id); },
@@ -4865,6 +4927,7 @@ class Editor {
       bold: () => this.wrap(b, from, to, "bold"),
       ruby: () => this.wrap(b, from, to, "ruby"),
       box: () => this.setBox(b, !b.box),
+      "box-edge": () => this.setBoxEdge(b, this.above(b).box),
       recut: () => this.startDraw(b.id),
       "to-image": () => this.tableToImage(b),
       "head-row": () => this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i ? r : r.map((c) => ({ ...c, h: !b.rows[0].every((x) => x.h) })))) })
@@ -4895,12 +4958,12 @@ class Editor {
     let shift = 0;
     let size = picked.length;
     if (kind === "ruby") {
-      if (/[《》｜*^]/.test(picked)) { this.need(kind); return; }
+      if (/[《》｜*^\n]/.test(picked)) { this.need(kind); return; }
       const r = this.app.maker.tokens([{ t: picked }], this.doc.words).map((k) => k.r || k.s).join("");
       const made = `｜${picked}《${r}》`;
       text = s.slice(0, from) + made + s.slice(to);
       size = made.length;
-    } else if (/^\*\*.*\*\*$/.test(picked)) { text = s.slice(0, from) + picked.slice(2, -2) + s.slice(to); size -= 4; }
+    } else if (/^\*\*[^*]*\*\*$/.test(picked)) { text = s.slice(0, from) + picked.slice(2, -2) + s.slice(to); size -= 4; }
     else if (s.slice(from - 2, from) === "**" && s.slice(to, to + 2) === "**") { text = s.slice(0, from - 2) + picked + s.slice(to + 2); shift = -2; }
     else if (/\*/.test(picked)) { this.need(kind); return; }
     else { text = `${s.slice(0, from)}**${picked}**${s.slice(to)}`; shift = 2; }

@@ -97,7 +97,7 @@ class Editor {
   typing(area) {
     Editor.fit(area);
     const shown = area.parentElement.querySelector(".shown");
-    if (shown) Editor.paint(shown, area.value.replace(/\r?\n/g, ""));
+    if (shown) Editor.paint(shown, area.value);
   }
   static pair(b, at, label) {
     const n = UI.el("div", "pair");
@@ -158,11 +158,9 @@ class Editor {
       return card;
     }
     head.title = t.dragHint;
-    head.append(UI.el("span", "badge", String(no)), kind, UI.el("span", "spacer"));
+    head.append(UI.el("span", "badge", String(no)), kind);
     if (b.type === "figure" && !b.alt) head.append(UI.el("span", "chip", t.altShort));
-    const grip = UI.el("span", "grip");
-    grip.setAttribute("aria-hidden", "true");
-    head.append(grip);
+    head.append(this.cardTools(b));
     const readings = UI.byId("show-readings").checked;
     card.classList.toggle("reading", readings);
     if (b.type === "figure") this.figureBody(card, b);
@@ -170,6 +168,31 @@ class Editor {
     else card.append(Editor.pair(b, { name: "text" }, "文章"));
     if (readings) card.append(this.readings(b));
     return card;
+  }
+  cardTools(b) {
+    const t = USER_SETTINGS.text;
+    const { here, at } = this.neighbors(b);
+    const off = { up: at === 0, down: at === here.length - 1, merge: !Editor.isText(b) || !Editor.isText(here[at - 1]) };
+    const box = UI.el("span", "card-tools");
+    for (const [act, [text, title]] of Object.entries(t.cardTools)) {
+      const n = Editor.button(act, act === "box" && b.box ? t.boxOut : text, title);
+      n.disabled = !!off[act];
+      if (act === "box") n.setAttribute("aria-pressed", String(!!b.box));
+      box.append(n);
+      const above = act === "box" && b.box && this.above(b)?.box;
+      if (above) box.append(Editor.button("box-edge", ...(above === b.box ? t.boxCut : t.boxJoin)));
+    }
+    const grip = UI.el("span", "grip");
+    grip.setAttribute("aria-hidden", "true");
+    box.append(grip);
+    return box;
+  }
+  above(b) {
+    const shown = this.doc.blocks.filter((x) => !x.hidden);
+    return shown[shown.indexOf(b) - 1];
+  }
+  static isText(b) {
+    return /^(para|note|heading)$/.test(b?.type);
   }
   figureBody(card, b) {
     const a = this.app.assets.get(b.asset);
@@ -220,13 +243,10 @@ class Editor {
     const bar = UI.byId("list-tools");
     const type = UI.byId("tool-type");
     const no = UI.byId("tool-no");
-    const { here, at } = live ? this.neighbors(live) : { here: [], at: -1 };
-    const kind = !live || /^(para|note|heading)$/.test(live.type) ? "text" : live.type;
+    const at = live ? this.neighbors(live).at : -1;
+    const kind = !live || Editor.isText(live) ? "text" : live.type;
     for (const n of bar.querySelectorAll("[data-for]")) n.hidden = n.dataset.for !== kind;
     for (const n of bar.querySelectorAll("button")) n.disabled = !live;
-    const box = bar.querySelector('[data-act="box"]');
-    box.textContent = live?.box ? t.boxOut : t.boxIn;
-    box.setAttribute("aria-pressed", String(!!live?.box));
     no.textContent = live ? at + 1 : "–";
     type.disabled = !live;
     if (!live) { type.replaceChildren(UI.el("option", "", b ? t.hiddenPicked : t.unpicked)); return; }
@@ -235,8 +255,7 @@ class Editor {
     type.replaceChildren(...kinds.map((k) => { const o = UI.el("option", "", t.types[k]); o.value = k; return o; }));
     type.value = Editor.typeOf(live);
     type.disabled = kinds.length < 2;
-    const off = { up: at === 0, down: at === here.length - 1, merge: !/^(para|note|heading)$/.test(here[at - 1]?.type), recut: !this.app.pdfData, "to-image": !this.app.pdfData };
-    for (const [k, v] of Object.entries(off)) if (v) bar.querySelector(`[data-act="${k}"]`).disabled = true;
+    if (!this.app.pdfData) for (const n of bar.querySelectorAll('[data-act="recut"], [data-act="to-image"]')) n.disabled = true;
   }
   readings(b) {
     const box = UI.el("div", "tokens");
@@ -283,13 +302,13 @@ class Editor {
   }
   dirty(area) {
     const b = this.doc?.blocks.find((x) => x.id === area.closest(".card")?.dataset.id);
-    return !!b && area.value.replace(/\r?\n/g, "") !== Editor.valueOf(b, { ...area.dataset, name: area.name });
+    return !!b && Markup.lines(area.value) !== Editor.valueOf(b, { ...area.dataset, name: area.name });
   }
   keep(area) {
     if (!area.name || !this.dirty(area)) return;
-    const { name, value } = area;
+    const { name } = area;
     const b = this.doc.blocks.find((x) => x.id === area.closest(".card").dataset.id);
-    const v = value.replace(/\r?\n/g, "");
+    const v = Markup.lines(area.value);
     if (name === "cell") this.setCell(b, Number(area.dataset.row), Number(area.dataset.col), v); else this.app.updateBlock(b.id, { [name]: v }, true);
   }
   commit() {
@@ -328,8 +347,12 @@ class Editor {
     return n;
   }
   onKey(e) {
+    if (e.key === "Enter" && !e.isComposing && e.target.matches(".card textarea") && e.target.selectionStart === e.target.selectionEnd) {
+      const pos = Markup.breakAt(e.target.value, e.target.selectionStart);
+      if (pos !== e.target.selectionStart) e.target.setSelectionRange(pos, pos);
+    }
     const act = e.altKey && !e.ctrlKey ? { ArrowUp: "up", ArrowDown: "down" }[e.key] : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" ? "bold" : null;
-    if (act && this.block) { e.preventDefault(); if (!UI.byId("list-tools").querySelector(`[data-act="${act}"]`).disabled) this.act(act); }
+    if (act && this.block) { e.preventDefault(); this.act(act); }
     if (e.key === "Escape" && !this.drawing && !this.sorter.id && this.selected && !e.isComposing) this.select(null, "list");
   }
   setCell(b, row, col, t) {
@@ -347,6 +370,12 @@ class Editor {
     const at = shown.indexOf(b);
     const box = shown[at - 1]?.box || shown[at + 1]?.box || `s${this.doc.seq + 1}`;
     this.app.update({ seq: this.doc.seq + 1, blocks: this.doc.blocks.map((x) => (x === b ? { ...x, box } : x)) });
+  }
+  setBoxEdge(b, above) {
+    const seq = this.doc.seq + 1;
+    const from = above === b.box ? this.doc.blocks.indexOf(b) : 0;
+    const box = above === b.box ? `s${seq}` : above;
+    this.app.update({ seq, blocks: this.doc.blocks.map((x, i) => (i >= from && x.box === b.box ? { ...x, box } : x)) });
   }
   moveBlock(id, beforeId) {
     const list = [...this.doc.blocks];
@@ -369,6 +398,7 @@ class Editor {
     if (btn?.dataset.act === "token") this.openToken(b, btn);
     else if (btn?.dataset.act === "show") { this.selected = b.id; this.app.updateBlock(b.id, { hidden: undefined, role: undefined }); }
     else this.select(card.dataset.id, "list");
+    if (btn?.closest(".card-tools")) this.act(btn.dataset.act);
   }
   act(name) {
     const area = this.listView.cardOf(this.selected)?.querySelector('textarea[name="text"]');
@@ -378,6 +408,8 @@ class Editor {
     const b = this.block;
     if (!b) return;
     const { here, at } = this.neighbors(b);
+    if (/^(up|down)$/.test(name)) this.listView.hold = b.id;
+    if (name === "bold" && !Editor.isText(b)) return;
     const acts = {
       up: () => { if (at > 0) this.moveBlock(b.id, here[at - 1].id); },
       down: () => { if (at < here.length - 1) this.moveBlock(b.id, here[at + 2]?.id); },
@@ -387,6 +419,7 @@ class Editor {
       bold: () => this.wrap(b, from, to, "bold"),
       ruby: () => this.wrap(b, from, to, "ruby"),
       box: () => this.setBox(b, !b.box),
+      "box-edge": () => this.setBoxEdge(b, this.above(b).box),
       recut: () => this.startDraw(b.id),
       "to-image": () => this.tableToImage(b),
       "head-row": () => this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i ? r : r.map((c) => ({ ...c, h: !b.rows[0].every((x) => x.h) })))) })
@@ -417,12 +450,12 @@ class Editor {
     let shift = 0;
     let size = picked.length;
     if (kind === "ruby") {
-      if (/[《》｜*^]/.test(picked)) { this.need(kind); return; }
+      if (/[《》｜*^\n]/.test(picked)) { this.need(kind); return; }
       const r = this.app.maker.tokens([{ t: picked }], this.doc.words).map((k) => k.r || k.s).join("");
       const made = `｜${picked}《${r}》`;
       text = s.slice(0, from) + made + s.slice(to);
       size = made.length;
-    } else if (/^\*\*.*\*\*$/.test(picked)) { text = s.slice(0, from) + picked.slice(2, -2) + s.slice(to); size -= 4; }
+    } else if (/^\*\*[^*]*\*\*$/.test(picked)) { text = s.slice(0, from) + picked.slice(2, -2) + s.slice(to); size -= 4; }
     else if (s.slice(from - 2, from) === "**" && s.slice(to, to + 2) === "**") { text = s.slice(0, from - 2) + picked + s.slice(to + 2); shift = -2; }
     else if (/\*/.test(picked)) { this.need(kind); return; }
     else { text = `${s.slice(0, from)}**${picked}**${s.slice(to)}`; shift = 2; }

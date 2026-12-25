@@ -108,6 +108,7 @@ class HtmlExporter {
     for (const t of joinTokens) {
       const s = chars.slice(t.start, t.end).map((x) => x.c).join("");
       if (closing && !/^[」』）)〉》】］”。！？!?]+$/.test(s)) { html += "</span>"; open = closing = false; }
+      if (s === "\n") { html += open ? "</span><br>" : "<br>"; open = closing = false; continue; }
       if (!open) { html += '<span class="s">'; open = true; }
       if (t.g) html += '<i class="g"></i>';
       const parts = segs(t.start, t.end);
@@ -162,7 +163,7 @@ class HtmlExporter {
       return `<figure class="table" id="${b.id}">${caption}<div class="scroll" tabindex="0"><table>${rows}</table></div></figure>`;
     }
     const a = assets.get(b.asset);
-    const img = a ? `<img data-asset="${esc(b.asset)}" src="${esc(a.url)}" width="${a.w}" height="${a.h}" style="max-width:min(100%,${Math.round(a.show)}px)" data-show="${Math.round(a.show)}" alt="${esc(Markup.plain(b.alt || ""))}">` : "";
+    const img = a ? `<img data-asset="${esc(b.asset)}" src="${esc(a.url)}" width="${a.w}" height="${a.h}" style="max-width:min(100%,${Math.round(a.show)}px)" data-show="${Math.round(a.show)}" alt="${esc(Markup.plain(b.alt || "").replace(/\n/g, " "))}">` : "";
     return `<figure id="${b.id}">${img}${b.alt ? `<p class="alt">${t(b.alt)}</p>` : ""}${caption}</figure>`;
   }
   // MARKS IN TEXT AND THEIR NOTES
@@ -273,7 +274,7 @@ ${this.hiddenAssets(doc, assets)}<script type="application/json" id="reflow-data
       if (!cur || (b.type === "heading" && !b.hidden && b.level <= level && cur.blocks.some((x) => !x.hidden))) {
         const lead = [];
         if (cur) while (cur.blocks.length && cur.blocks[cur.blocks.length - 1].page === b.page && cur.blocks[cur.blocks.length - 1].hidden) lead.unshift(cur.blocks.pop());
-        parts.push((cur = { title: b.type === "heading" ? Markup.plain(b.text) : "", blocks: lead }));
+        parts.push((cur = { title: b.type === "heading" ? Markup.plain(b.text).replace(/\n/g, " ") : "", blocks: lead }));
       }
       cur.blocks.push(b);
     }

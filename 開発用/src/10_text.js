@@ -59,7 +59,7 @@ class TextTool {
 }
 
 class Markup {
-  static PATTERN = /｜([^《｜\n]+)《(=?)([^》\n]*)》|\*\*([^*\n]+)\*\*|\^([^^\n]{1,20})\^/g;
+  static PATTERN = /｜([^《｜\n]+)《(=?)([^》\n]*)》|\*\*([^*]+)\*\*|\^([^^\n]{1,20})\^/g;
   static parse(text, bold = false) {
     const runs = [];
     let at = 0;
@@ -134,6 +134,18 @@ class Markup {
       at = m.index + m[0].length;
     }
     return Math.min(text.length, at + n - seen);
+  }
+  static breakAt(text, pos) {
+    for (const m of text.matchAll(Markup.PATTERN)) {
+      const end = m.index + m[0].length;
+      if (pos <= m.index || pos >= end) continue;
+      if (m[4] === undefined || pos > end - 2) return end;
+      return pos < m.index + 2 ? m.index : m.index + 2 + Markup.breakAt(m[4], pos - m.index - 2);
+    }
+    return pos;
+  }
+  static lines(value) {
+    return value.replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "");
   }
   static safeCut(text, pos) {
     for (const m of text.matchAll(Markup.PATTERN)) if (pos > m.index && pos < m.index + m[0].length) return m.index + m[0].length;

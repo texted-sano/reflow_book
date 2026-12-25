@@ -15,7 +15,7 @@ const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
 p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 p.on("dialog", (d) => d.accept());
-const step = async (name, fn) => { try { await fn(); console.log("OK ", name); } catch (e) { console.log("NG ", name, String(e.message).split("\n").slice(0, 6).join(" / ")); process.exitCode = 1; } };
+const step = async (name, fn) => { try { await fn(); console.log("OK ", name); } catch (e) { console.log("NG ", name, String(e.stack).match(/e2e\.mjs:\d+:\d+/)?.[0], String(e.message).split("\n").slice(0, 6).join(" / ")); process.exitCode = 1; } };
 const app = (fn, arg) => p.evaluate(fn, arg);
 const open = async (f) => { await p.setInputFiles("#file-input", f); };
 const exportOne = async (split = "0") => {
@@ -31,12 +31,12 @@ await app((n) => reflowApp.editor.showPage(n), target.page);
 await p.waitForTimeout(700);
 await p.screenshot({ path: shots + "/1.png" });
 const card = `.card[data-id="${target.id}"]`;
-const pick = async (sel = card, w = p) => { if (!(await w.locator(`${sel}.on`).count())) await w.click(`${sel} .card-head`); };
+const pick = async (sel = card, w = p) => { if (!(await w.locator(`${sel}.on`).count())) await w.click(`${sel} .kind`); };
 const textOf = () => app((id) => reflowApp.doc.blocks.find((x) => x.id === id).text, target.id);
 const field = (w = p, name = "text") => w.locator(`${card} textarea[name=${name}]`);
 const select = (from, to) => field().evaluate((n, [a, b]) => { n.focus(); n.setSelectionRange(a, b); }, [from, to]);
 const seenText = (w = p) => w.locator(`${card} .shown[data-name=text]`).innerHTML();
-const tool = (k, w = p) => w.click(`#list-tools [data-act=${k}]`);
+const tool = (k, w = p) => w.click(/^(up|down|merge|box|box-edge|hide)$/.test(k) ? `.card.on .card-tools [data-act=${k}]` : `#list-tools [data-act=${k}]`);
 await step("文字を直す・元に戻す・やり直す", async () => {
   const all = p.locator("#block-list .card:not([data-hidden])");
   const size = () => all.evaluateAll((l) => l.map((n) => n.offsetHeight).join());
@@ -66,10 +66,11 @@ await step("順番・種類・隠す", async () => {
   const order = () => p.locator("#block-list .card:not([data-hidden])").evaluateAll((l) => l.map((x) => x.dataset.id));
   const a = await order(); const i = a.indexOf(target.id);
   const [go, back, to] = i ? ["up", "down", i - 1] : ["down", "up", 1];
-  await pick(); await tool(go); let c = await order(); assert.equal(c.indexOf(target.id), to);
+  const spot = () => p.locator(`${card} .card-tools [data-act=${go}]`).evaluate((n) => { const q = document.querySelector("#block-pane"); return [n.getBoundingClientRect().top, q.scrollTop > 0 && q.scrollTop < q.scrollHeight - q.clientHeight - 1]; });
+  await p.keyboard.press("Escape"); await p.locator(`${card} .badge`).scrollIntoViewIfNeeded(); const from = await spot(); await p.click(`${card} .card-tools [data-act=${go}]`); const now = await spot(); assert.ok(!from[1] || !now[1] || Math.abs(from[0] - now[0]) < 2, `ボタンの位置 ${from} ${now}`); let c = await order(); assert.equal(c.indexOf(target.id), to);
   await p.keyboard.press(back === "up" ? "Alt+ArrowUp" : "Alt+ArrowDown"); c = await order(); assert.deepEqual(c, a);
   if (i) {
-  const hold = async () => { await p.locator(`${card} .badge`).scrollIntoViewIfNeeded(); const h = await p.locator(`${card} .badge`).boundingBox(); await p.mouse.move(h.x + 8, h.y + 8); await p.mouse.down(); return h; };
+  const hold = async () => { await p.waitForTimeout(350); await p.locator(`${card} .badge`).evaluate((n) => n.scrollIntoView({ block: "center" })); const h = await p.locator(`${card} .badge`).boundingBox(); await p.mouse.move(h.x + 8, h.y + 8); await p.mouse.down(); return h; };
   const above = await p.locator(`#block-list .card[data-id="${a[i - 1]}"]`).evaluate((n) => n.offsetHeight);
   let h = await hold(); await p.mouse.move(h.x + 8, h.y - 12, { steps: 2 }); await p.mouse.move(h.x + 8, h.y + 8 - above * 0.7, { steps: 4 });
   const mid = await app(() => ({ order: [...document.querySelectorAll("#block-list .card:not([data-hidden])")].map((n) => n.dataset.id), moving: document.querySelectorAll(".lifted").length, slides: document.getAnimations().length, nos: [...document.querySelectorAll("#block-list .card:not([data-hidden]) .badge")].map((n) => Number(n.textContent)) }));
@@ -98,8 +99,32 @@ await step("太字・ルビ・囲み記事・枠の表示", async () => {
   assert.ok((await seen()) > 0); await p.uncheck("#show-marks"); assert.equal(await seen(), 0); await p.screenshot({ path: shots + "/1b.png" }); await p.check("#show-marks");
   await pick();
 });
+await step("囲み記事を続けて並べる", async () => {
+  const was = await app(() => reflowApp.doc);
+  const ids = await app(() => { reflowApp.update({ blocks: reflowApp.doc.blocks.map((b) => ({ ...b, box: undefined })) }); return [...document.querySelectorAll("#block-list .card:not([data-hidden])")].slice(0, 4).map((n) => n.dataset.id); });
+  const at = (i) => `.card[data-id="${ids[i]}"]`; const groups = () => p.locator(".box-group").evaluateAll((l) => l.map((g) => g.querySelectorAll(".card").length));
+  for (let i = 0; i < 4; i++) { await pick(at(i)); await tool("box"); }
+  assert.deepEqual(await groups(), [4]); assert.equal(await p.locator("[data-act=box-edge]").count(), 3);
+  await pick(at(1)); await tool("box-edge"); assert.deepEqual(await groups(), [1, 3]); await p.click(`${at(3)} [data-act=box-edge]`); assert.deepEqual(await groups(), [1, 2, 1]);
+  await p.screenshot({ path: shots + "/1x.png" });
+  const n = await app(() => new DOMParser().parseFromString(reflowApp.exporter.build(reflowApp.doc, reflowApp.assets), "text/html").querySelectorAll("section.box").length); assert.equal(n, 3);
+  await p.click(`${at(1)} [data-act=box-edge]`); assert.deepEqual(await groups(), [3, 1]); await p.click("#btn-undo"); assert.deepEqual(await groups(), [1, 2, 1]);
+  await app((d) => reflowApp.update({ blocks: d.blocks }), was);
+});
+await step("ブロックの中で改行する", async () => {
+  const was = await textOf();
+  const at = was.search(/(?<=^[^《]*(?:《[^》]*》[^《]*)*)(?<=[^《》｜*^])[ぁ-ん]{3}(?=[^《》｜*^])/);
+  await field().click(); await select(at, at); await p.keyboard.press("Enter"); await p.keyboard.press("Enter"); assert.equal(await p.locator(`${card} .shown`).evaluate((n) => n.textContent.split("\n").length), 3);
+  await p.keyboard.press("Backspace"); await p.locator(".topbar").click({ position: { x: 40, y: 24 } });
+  const cut = `${was.slice(0, at)}\n${was.slice(at)}`; assert.equal(await textOf(), cut); assert.equal(await field().inputValue(), cut);
+  const out = await app(([id, text]) => { const b = { id, type: "note", regions: [], page: 0 }; const of = (t, type = "para") => reflowApp.exporter.block({ ...b, type, text: t }, reflowApp.doc, new Map(), HtmlExporter.linkNotes([])); return [of(text), of("**団地**　集合\n住宅。", "note"), of("一行目\n**太\n字**")]; }, [target.id, cut]);
+  assert.equal(out[0].split("</span><br><span class=\"s\">").length, 2); assert.match(out[1], /<p class="lead">.*<\/p><p>.*<br>.*<\/p>/); assert.equal(out[2].split("<br>").length, 3); assert.doesNotMatch(out[2], /\*/);
+  assert.deepEqual(await app(() => [["｜大幅《おおはば》に", 3], ["^12^の", 2], ["**太字**の", 3], ["**太字**の", 1], ["あ**｜大《おお》字**の", 5], ["あい", 1]].map(([t, n]) => Markup.breakAt(t, n))), [9, 4, 3, 0, 9, 1]);
+  await field().click(); await p.keyboard.press("Control+End"); await p.keyboard.press("Enter"); await field().blur(); assert.equal(await textOf(), cut);
+  await p.check("#show-readings"); assert.equal(await p.locator(`${card} .tokens p`).evaluate((n) => n.textContent.includes("\n")), true); await p.uncheck("#show-readings");
+});
 await step("狭い画面でもボタンがはみ出さない", async () => {
-  for (const w of [1366, 1200, 1024, 920, 800]) { await p.setViewportSize({ width: w, height: 800 }); await p.waitForTimeout(120); const over = await app(() => [...document.querySelectorAll(".topbar button, .area-bar button, #list-tools button, #zoom button")].filter((n) => n.getClientRects().length && (n.getBoundingClientRect().right > innerWidth + 1 || n.getBoundingClientRect().right > n.closest(".pane, .topbar").getBoundingClientRect().right + 1)).map((n) => n.id || n.textContent)); assert.deepEqual(over, [], String(w)); }
+  for (const w of [1366, 1200, 1024, 920, 800]) { await p.setViewportSize({ width: w, height: 800 }); await p.waitForTimeout(120); const over = await app(() => [...document.querySelectorAll(".topbar button, .area-bar button, #list-tools button, .card-tools button, #zoom button")].filter((n) => n.getClientRects().length && (n.getBoundingClientRect().right > innerWidth + 1 || n.getBoundingClientRect().right > n.closest(".pane, .topbar").getBoundingClientRect().right + 1)).map((n) => n.id || n.textContent)); assert.deepEqual(over, [], String(w)); }
   await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(400);
 });
 await step("図を足す", async () => {
@@ -152,7 +177,7 @@ await step("別ウィンドウ", async () => {
   await list.check("#show-readings"); await list.locator(`${card} .token`).first().click(); assert.ok(await list.isVisible("#token-dialog")); await list.click("#token-dialog [data-close]"); await list.uncheck("#show-readings");
   await list.screenshot({ path: shots + "/2l.png" }); await p.screenshot({ path: shots + "/2n.png" });
   await list.selectOption("#list-select", { index: 0 }); await app((n) => reflowApp.editor.showPage(n), target.page);
-  await list.click("#pop-list"); assert.ok(await p.isVisible("#pane-list"));
+  await list.click("#pop-list").catch((e) => { if (!list.isClosed()) throw e; }); assert.ok(await p.isVisible("#pane-list"));
   await page.close({ runBeforeUnload: false }); await p.waitForSelector("#page-pane"); await p.waitForTimeout(500);
   assert.deepEqual(await p.evaluate(() => [...document.querySelector("#view-edit").children].map((n) => n.id)), ["away", "pane-page", "main-splitter", "pane-list"]);
   assert.equal(await p.evaluate(() => !!document.querySelector("#token-dialog") && !!document.querySelector("#file-input") && document.querySelector("#away").hidden), true);
