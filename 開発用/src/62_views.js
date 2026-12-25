@@ -1,7 +1,7 @@
 // ===== PANE LAYOUT =====
 class PaneLayout {
   constructor() {
-    this.state = { main: 0.5, compare: 0.5, side: false };
+    this.state = { main: 0.5, compare: 0.5, side: false, marks: true };
     try {
       const saved = JSON.parse(localStorage.getItem(USER_SETTINGS.layoutView.key)) || {};
       for (const k of Object.keys(this.state)) if (typeof saved[k] === typeof this.state[k]) this.state[k] = saved[k];
@@ -174,6 +174,7 @@ class PageView {
     this.layer.id = "page-layer";
     this.frame.append(this.canvas, this.layer);
     this.pane.append(this.frame, this.none);
+    this.bar.root.append(UI.byId("zoom"));
     this.root.append(this.bar.root, this.pane);
     this.bindings = [];
     const on = (id, name, fn) => { const n = UI.byId(id); n.addEventListener(name, fn); this.bindings.push([n, name, fn]); };
@@ -182,6 +183,10 @@ class PageView {
     on("zoom-in", "click", () => this.setZoom((Math.floor(this.zoom / step + 0.01) + 1) * step));
     on("zoom-range", "input", (e) => this.setZoom(Number(e.target.value) / 100));
     on("fit-whole", "click", () => this.setZoom(1));
+    const marks = UI.byId("show-marks");
+    marks.checked = editor.layout.state.marks;
+    this.layer.classList.toggle("bare", !marks.checked);
+    on("show-marks", "change", () => { editor.layout.set({ marks: marks.checked }); this.layer.classList.toggle("bare", !marks.checked); });
     this.watch();
     this.renderZoom();
   }
@@ -305,7 +310,7 @@ class ListView {
     this.sizer = new win.ResizeObserver(() => {
       if (this.pane.clientWidth === this.width) return;
       this.width = this.pane.clientWidth;
-      this.list.querySelectorAll("textarea").forEach(Editor.fit);
+      this.fit();
     });
     this.sizer.observe(this.pane);
   }
@@ -320,7 +325,21 @@ class ListView {
     const here = this.editor.blocksOn(this.page);
     const shown = here.filter((b) => !b.hidden);
     const hidden = here.filter((b) => b.hidden);
-    const nodes = shown.map((b, i) => this.editor.card(b, i + 1));
+    const nodes = [];
+    let group = null;
+    shown.forEach((b, i) => {
+      const card = this.editor.card(b, i + 1);
+      if (!b.box) { group = null; nodes.push(card); return; }
+      if (group?.dataset.box !== b.box) {
+        group = UI.el("section", "box-group");
+        group.dataset.box = b.box;
+        const head = UI.el("p", "box-head");
+        head.append(UI.el("b", "", t.boxHead), UI.el("span", "muted", t.boxHint));
+        group.append(head);
+        nodes.push(group);
+      }
+      group.append(card);
+    });
     if (!shown.length) nodes.push(UI.el("p", "muted", t.emptyPage));
     if (hidden.length) {
       const d = UI.el("details", "hidden-list");
@@ -330,7 +349,14 @@ class ListView {
       nodes.push(d);
     }
     this.list.replaceChildren(...nodes);
-    this.list.querySelectorAll("textarea").forEach(Editor.fit);
+    this.fit();
+    this.editor.renderTools();
+  }
+  fit() {
+    this.list.querySelectorAll(".card.on textarea").forEach(Editor.fit);
+  }
+  shownCards() {
+    return [...this.list.querySelectorAll(".card:not([data-hidden])")];
   }
   refresh(focus) {
     const top = this.pane.scrollTop;
@@ -338,24 +364,34 @@ class ListView {
     const active = this.list.contains(focused) ? focused.closest(".card")?.dataset.id : null;
     this.render();
     this.pane.scrollTop = top;
-    if (active && !focus?.quiet) this.cardOf(active)?.scrollIntoView({ block: "nearest" });
+    const to = focus?.id || (!focus?.quiet && active);
+    if (to) this.cardOf(to)?.scrollIntoView({ block: "nearest" });
   }
   sync() {
     const blocks = new Map(this.editor.doc.blocks.map((b) => [b.id, b]));
     const focused = this.list.ownerDocument.activeElement;
     for (const a of this.list.querySelectorAll("textarea")) {
       const b = blocks.get(a.closest(".card").dataset.id);
-      const value = (a.name === "cell" ? b?.rows?.[a.dataset.row]?.[a.dataset.col]?.t : b?.[a.name]) || "";
+      const value = b ? Editor.valueOf(b, { ...a.dataset, name: a.name }) : "";
       if (a === focused || a.value === value) continue;
       a.value = value;
       Editor.fit(a);
     }
+    for (const n of this.list.querySelectorAll(".shown")) {
+      const b = blocks.get(n.closest(".card").dataset.id);
+      if (b) Editor.paint(n, Editor.valueOf(b, n.dataset));
+    }
+    this.editor.renderTools();
   }
   cardOf(id) {
     return this.list.querySelector(`.card[data-id="${id}"]`);
   }
   mark(id) {
-    for (const n of this.list.querySelectorAll(".card")) n.classList.toggle("on", n.dataset.id === id);
+    const card = this.cardOf(id);
+    const top = card?.getBoundingClientRect().top;
+    for (const n of this.list.querySelectorAll(".card")) n.classList.toggle("on", n === card);
+    this.fit();
+    if (card) this.pane.scrollTop += card.getBoundingClientRect().top - top;
   }
   reveal(id) {
     const card = this.cardOf(id);

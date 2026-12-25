@@ -8,6 +8,7 @@
     blocks: "#book > h2, #book > h3, #book > h4, #book > p, .note p, .box h4, .box p, figcaption, th, td",
     narrow: 700,
     edge: 8,
+    here: 80,
     text: { read: "読み上げる", reading: "読み上げを終わる", pause: "一時停止", resume: "続ける", noVoice: "この端末に日本語の音声が見つかりません。端末の設定で日本語の音声を追加してください。", noSpeech: "このブラウザーは読み上げに対応していません。", failed: "読み上げを始められませんでした。端末の音量と音声の設定を確かめてください。" }
   };
   const el = (id) => document.getElementById(id);
@@ -87,18 +88,31 @@
   class Contents {
     constructor(display) {
       const list = el("toc-list");
+      this.items = [];
+      const above = [];
       for (const h of document.querySelectorAll("#book h2, #book h3, #book > h4")) {
         const li = document.createElement("li");
-        li.className = `l${h.tagName[1]}`;
+        const level = Number(h.tagName[1]);
+        while (above.length && above[above.length - 1] >= level) above.pop();
+        li.className = `d${above.length}`;
+        above.push(level);
         const a = document.createElement("a");
         a.href = `#${h.id}`;
         a.append(...[...h.cloneNode(true).childNodes]);
         a.querySelectorAll("a").forEach((x) => x.replaceWith(...x.childNodes));
         a.addEventListener("click", () => { if (narrow()) display.set({ side: false }); });
+        this.items.push({ h, a });
         li.append(a);
         list.append(li);
       }
       el("toc").hidden = !list.children.length;
+      let waiting = false;
+      addEventListener("scroll", () => {
+        if (waiting) return;
+        waiting = true;
+        requestAnimationFrame(() => { waiting = false; this.track(); });
+      }, { passive: true });
+      this.track();
       if (location.protocol === "about:") document.addEventListener("click", (e) => {
         const a = e.target.closest('a[href^="#"]');
         if (!a) return;
@@ -106,6 +120,16 @@
         el(a.getAttribute("href").slice(1))?.scrollIntoView();
       });
       document.addEventListener("keydown", (e) => { if (e.key === "Escape" && narrow() && display.state.side) display.set({ side: false }); });
+    }
+    track() {
+      const now = this.items.findLast((x) => x.h.getBoundingClientRect().top <= VIEWER.here) || this.items[0];
+      if (!now || now === this.now) return;
+      this.now?.a.removeAttribute("aria-current");
+      this.now = now;
+      now.a.setAttribute("aria-current", "true");
+      const [side, r] = [el("side"), now.a.getBoundingClientRect()];
+      const box = side.getBoundingClientRect();
+      if (r.height && (r.top < box.top + VIEWER.here || r.bottom > box.bottom)) side.scrollTop += r.top - box.top - box.height / 2;
     }
   }
 

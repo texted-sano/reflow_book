@@ -121,6 +121,20 @@ class Markup {
     for (const c of hit) c.ruby = ruby;
     return Markup.fromChars(chars);
   }
+  static rawAt(text, n) {
+    let seen = 0;
+    let at = 0;
+    for (const m of text.matchAll(Markup.PATTERN)) {
+      const gap = m.index - at;
+      if (n <= seen + gap) return at + n - seen;
+      seen += gap;
+      const inner = m[4] === undefined ? (m[1] ?? m[5]) : Markup.plain(m[4]);
+      if (n < seen + inner.length) return m[4] === undefined ? m.index : m.index + 2 + Markup.rawAt(m[4], n - seen);
+      seen += inner.length;
+      at = m.index + m[0].length;
+    }
+    return Math.min(text.length, at + n - seen);
+  }
   static safeCut(text, pos) {
     for (const m of text.matchAll(Markup.PATTERN)) if (pos > m.index && pos < m.index + m[0].length) return m.index + m[0].length;
     return pos;

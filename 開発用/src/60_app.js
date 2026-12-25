@@ -79,8 +79,12 @@ class AutoSave {
     this.id = id || `w${Date.now().toString(36)}`;
   }
   touch() {
+    this.show(USER_SETTINGS.text.saving);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), this.cfg.delayMs);
+  }
+  show(text) {
+    UI.byId("save-state").textContent = text;
   }
   async flush() {
     clearTimeout(this.timer);
@@ -93,7 +97,9 @@ class AutoSave {
       for (const [key, a] of assets) if (!this.saved.has(key)) { await this.store.put(this.cfg.files, a, `${id}|a|${key}`); this.saved.add(key); }
       await this.store.put(this.cfg.works, { id, title: doc.title, time: Date.now(), doc });
       await this.prune();
+      if (!this.timer) this.show(USER_SETTINGS.text.savedAt(new Date()));
     } catch (err) {
+      this.show(USER_SETTINGS.text.saveFailed);
       if (!this.warned) this.app.notice(USER_SETTINGS.text.errStore, true);
       this.warned = true;
     }
@@ -205,11 +211,12 @@ class App {
       this.openFile(f);
     });
     both("keydown", (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || /^(TEXTAREA|INPUT)$/.test(e.target.tagName) || !this.doc) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target.tagName === "INPUT" || (e.target.tagName === "TEXTAREA" && this.editor.dirty(e.target)) || !this.doc) return;
       const k = e.key.toLowerCase();
       if (k === "z" && !e.shiftKey) { e.preventDefault(); UI.byId("btn-undo").click(); }
       if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); UI.byId("btn-redo").click(); }
     });
+    on(UI.byId("btn-help"), "click", () => UI.byId("help-dialog").showModal());
     on(UI.byId("resume-list"), "click", (e) => {
       const b = e.target.closest("button[data-id]");
       if (!b) return;
@@ -221,7 +228,10 @@ class App {
   }
   notice(text, bad = false) {
     const n = UI.byId("notice");
-    n.textContent = text;
+    const shut = UI.el("button", "small", USER_SETTINGS.text.close);
+    shut.type = "button";
+    shut.addEventListener("click", () => { n.hidden = true; });
+    n.replaceChildren(UI.el("span", "", text), shut);
     n.classList.toggle("bad", bad);
     n.hidden = !text;
     clearTimeout(this.noticeTimer);

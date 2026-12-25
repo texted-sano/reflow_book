@@ -74,10 +74,12 @@ textarea { display: block; width: 100%; resize: none; overflow: hidden; line-hei
 .step-no { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--control-hover); font-size: var(--fs-s); font-weight: 700; }
 .steps button[aria-current="step"], .steps button[aria-current="step"]:hover:not(:disabled) { border-color: var(--primary); background: var(--primary); color: var(--on-primary); font-weight: 700; }
 .steps button[aria-current="step"] .step-no { background: var(--on-primary); color: var(--primary); }
-#doc-title { flex: 0 1 300px; min-width: 100px; }
+#doc-title { flex: 0 1 240px; min-width: 100px; }
+#save-state { font-size: var(--fs-s); white-space: nowrap; }
 body.previewing .edit-only { display: none; }
-#notice { display: block; flex: none; margin: 0; padding: 6px 14px; background: var(--primary-soft); border-bottom: 1px solid var(--line); font-size: var(--fs-s); }
-#notice.bad { background: var(--danger-soft); }
+#notice { position: fixed; left: 50%; bottom: 20px; z-index: 25; display: flex; align-items: center; gap: 14px; max-width: min(720px, 92vw); margin: 0; padding: 8px 8px 8px 16px; border-radius: var(--radius-l); background: var(--accent); color: var(--on-accent); transform: translateX(-50%); }
+#notice button { background: transparent; color: inherit; text-decoration: underline; }
+#notice.bad { background: var(--danger); color: var(--surface); }
 /* ===== START ===== */
 #view-start { flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .panel { flex: none; background: var(--surface); border: 1px solid var(--line); }
@@ -112,16 +114,18 @@ body.previewing .edit-only { display: none; }
 .area-bar button:not(.seg button) { min-height: 28px; padding: 0 10px; font-size: var(--fs-s); }
 .bar-label { font-size: var(--fs-s); font-weight: 500; color: var(--muted); }
 .zoom { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-s); background: var(--control); }
-.area-bar .zoom button { min-height: 26px; border-radius: 8px; background: transparent; }
-.area-bar .zoom button:hover:not(:disabled) { background: var(--control-hover); }
-.area-bar .zoom #fit-whole { margin-left: 4px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
+.zoom { margin-left: auto; }
+.view-bar .zoom button { min-height: 26px; min-width: 0; padding: 0 10px; font-size: var(--fs-s); border-radius: 8px; background: transparent; }
+.view-bar .zoom button:hover:not(:disabled) { background: var(--control-hover); }
+.view-bar .zoom #fit-whole { margin-left: 4px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
 .zoom input { width: 96px; margin: 0; accent-color: var(--primary); }
 .zoom output { min-width: 3.1em; font-family: var(--num-font); font-size: var(--fs-s); font-variant-numeric: tabular-nums; text-align: right; }
-.area-bar .zoom :is(#zoom-out, #zoom-in) { width: 28px; min-width: 0; padding: 0; font-size: 15px; }
+.view-bar .zoom :is(#zoom-out, #zoom-in) { width: 28px; min-width: 0; padding: 0; font-size: 15px; }
 .view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
-.view-bar { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 3px 10px; background: var(--control); border-bottom: 1px solid var(--line-strong); }
+.view-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 3px 10px; background: var(--control); border-bottom: 1px solid var(--line-strong); }
 .view-bar select { min-width: 0; flex: 0 1 auto; }
-.view-bar button { min-width: 34px; min-height: 28px; }
+#view-edit:not(.single) #list-view > .view-bar { display: none; }
+.view-bar > button { min-width: 34px; min-height: 28px; }
 .splitter { position: relative; z-index: 2; background: var(--line); cursor: col-resize; touch-action: none; }
 .splitter::after { content: ""; position: absolute; inset: 0 -4px; }
 .splitter::before { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 56px; border-radius: 999px; background: var(--line-strong); transform: translate(-50%, -50%); }
@@ -141,50 +145,79 @@ body.previewing .edit-only { display: none; }
 .region[data-type="table"], .card[data-type="table"] { --c: var(--c-table); }
 .region[data-type="hidden"] { --c: var(--c-hidden); border-style: dotted; }
 .region span { position: absolute; right: calc(100% + 1px); top: -1.5px; min-width: 18px; padding: 0 4px; border-radius: 3px; background: var(--c); color: var(--on-badge); font-size: 11px; line-height: 16px; text-align: center; }
+.page-layer.bare .region:not(.on) { border-color: transparent; }
+.page-layer.bare .region:not(.on) span { display: none; }
 .region.on { background: color-mix(in srgb, var(--c) 18%, transparent); outline: 2px solid var(--c); }
 .rubber { position: absolute; border: 2px solid var(--c-figure); background: color-mix(in srgb, var(--c-figure) 20%, transparent); }
 #draw-note { flex: none; margin: 0; padding: 6px 12px; background: var(--warn-soft); color: var(--on-warn-soft); font-size: var(--fs-s); }
 .page-none { margin: auto; display: grid; justify-items: center; gap: 12px; padding: 24px 16px; text-align: center; }
 .page-none p { margin: 0; }
+@media (prefers-color-scheme: dark) { .kind { --tint: 45%; } }
+/* ===== TOOLS ===== */
+#list-tools { flex: none; display: grid; gap: 6px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+.tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 30px; }
+.tool-row button { min-height: 30px; padding: 0 10px; font-size: var(--fs-s); }
+.tool-row select { min-width: 124px; min-height: 30px; font-weight: 600; }
+.tool-set { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-s); background: var(--control); }
+.tool-set button { min-height: 26px; border-radius: 8px; background: transparent; }
+.tool-set button:hover:not(:disabled) { background: var(--control-hover); }
+.tool-row button[aria-pressed="true"] { background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary-line); }
+#tool-hint { font-size: var(--fs-s); }
+.badge { --c: var(--c-para); flex: none; min-width: 26px; padding: 2px 7px; border-radius: 999px; background: var(--c); color: var(--on-badge); font-family: var(--num-font); font-size: var(--fs-s); font-weight: 700; text-align: center; }
+.badge[data-type="heading"] { --c: var(--c-heading); }
+.badge[data-type="note"] { --c: var(--c-note); }
+.badge[data-type="figure"] { --c: var(--c-figure); }
+.badge[data-type="table"] { --c: var(--c-table); }
+#tool-no { margin-right: -6px; }
 /* ===== CARDS ===== */
-.block-pane { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
-.block-list { display: grid; }
-.block-list > .muted { padding: 14px; margin: 0; }
-.card { --c: var(--c-para); min-width: 0; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
-.card.boxed { background: color-mix(in srgb, var(--warn-soft) 16%, var(--surface)); }
-.card.on { background: var(--primary-soft); }
-.card.drop-before { box-shadow: 0 -3px 0 0 var(--primary); }
-.card.drop-after { box-shadow: 0 3px 0 0 var(--primary); }
-.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
-.card-head .space { flex: 1; }
-.card-head select { min-height: 28px; font-size: var(--fs-s); }
-.card-head > button { background: transparent; color: var(--muted); }
-.card-head > button:hover:not(:disabled) { color: var(--ink); }
-.hidden-list .card-head { margin: 0; }
-.hidden-list summary { padding: 10px 12px; background: var(--section-head); border-bottom: 1px solid var(--line); cursor: pointer; font-size: var(--fs-s); font-weight: 600; }
+.block-pane { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; background: var(--bg); }
+.block-list { display: grid; gap: 14px; padding: 14px; }
+.block-list > .muted { margin: 0; }
+.card { --c: var(--c-para); min-width: 0; padding: 0 14px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-l); background: var(--surface); }
+.card:focus { outline: none; }
+.card:not(.on, [data-hidden]):hover { border-color: var(--muted); }
+.card.on { border-color: var(--primary-line); box-shadow: 0 0 0 2px var(--primary-line); }
+.card.drop-before { box-shadow: 0 -5px 0 0 var(--primary); }
+.card.drop-after { box-shadow: 0 5px 0 0 var(--primary); }
+.card-head { display: flex; align-items: center; gap: 8px; min-height: 38px; }
+.card-head[draggable="true"] { cursor: grab; }
+.card .badge { --c: inherit; background: var(--c); }
+.kind { color: color-mix(in srgb, #ffffff var(--tint, 0%), var(--c)); font-size: var(--fs-s); font-weight: 700; white-space: nowrap; }
+.chip { padding: 1px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--on-warn-soft); font-size: var(--fs-s); white-space: nowrap; }
+.grip { width: 14px; height: 14px; background: radial-gradient(circle, var(--muted) 1.4px, transparent 1.6px) 0 0 / 7px 5px; opacity: .6; }
+.shown { padding: 5px 0; border-radius: var(--radius-xs); line-height: 2; overflow-wrap: anywhere; cursor: text; }
+.shown rt { font-size: 9px; }
+.shown sup { margin: 0 2px; line-height: 1; font-weight: 700; color: var(--primary); }
+.shown.empty { min-height: 1.7em; color: var(--muted); }
+.card[data-type="heading"] :is(.shown, textarea) { font-size: 17px; font-weight: 700; }
+.card:not(.on) :is(textarea, .field, .warn, .inner, .legend), .card.on .shown, .card.reading:not(.on) > .shown, .card.reading:not(.on) .table-wrap { display: none; }
+.card p.muted { margin: 8px 0 0; font-size: var(--fs-s); }
+.card textarea:focus { outline: none; border-color: var(--primary-line); }
+.table-wrap textarea:focus { box-shadow: inset 0 0 0 2px var(--primary-line); }
+.card p.legend { margin-top: 4px; }
+.card > .shown[data-name="caption"] { margin-top: 6px; }
+.box-group { display: grid; gap: 12px; padding: 12px; border: 2px dashed var(--line-strong); border-radius: 16px; background: var(--section-head); }
+.box-head { display: flex; flex-wrap: wrap; gap: 0 10px; margin: 0; font-size: var(--fs-s); }
+.hidden-list { border: 1px solid var(--line-strong); border-radius: var(--radius-l); background: var(--section-head); }
+.hidden-list summary { padding: 10px 14px; cursor: pointer; font-size: var(--fs-s); font-weight: 600; }
+.hidden-list .card { --c: var(--muted); padding: 0 14px; border-width: 1px 0 0; border-radius: 0; background: transparent; }
 .peek { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.grip { min-width: 26px; padding: 2px 7px; border-radius: 999px; background: var(--c); color: var(--on-badge); font-family: var(--num-font); font-size: var(--fs-s); font-weight: 700; text-align: center; cursor: grab; user-select: none; }
-.card[data-type="heading"] textarea[name="text"] { font-size: 16px; font-weight: 700; }
-.check { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); white-space: nowrap; }
-.check input { accent-color: var(--primary); }
-.tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .field { display: grid; gap: 3px; margin-top: 8px; }
 .field > span { font-size: var(--fs-s); color: var(--muted); }
 .thumb { display: block; max-width: 100%; max-height: 220px; background: #ffffff; border: 1px solid var(--line-strong); }
 .warn { margin: 6px 0 0; color: var(--danger); font-size: var(--fs-s); }
-.card p.muted { margin: 8px 0 0; font-size: var(--fs-s); }
 .table-wrap { margin-top: 8px; overflow-x: auto; }
 .table-wrap table { border-collapse: collapse; }
-.table-wrap td, .table-wrap th { min-width: 90px; padding: 0; border: 1px solid var(--line-strong); vertical-align: top; }
+.table-wrap td, .table-wrap th { min-width: 90px; padding: 0; border: 1px solid var(--line-strong); text-align: left; vertical-align: top; }
+.table-wrap .shown { min-height: 34px; padding: 2px 8px; }
 .table-wrap textarea { border: 0; border-radius: 0; background: transparent; }
-.table-wrap th textarea { font-weight: 700; }
+.table-wrap th :is(textarea, .shown) { font-weight: 700; }
 .tokens { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
 .tokens p { margin: 4px 0; line-height: 2.5; }
 .token { display: inline; min-height: 0; padding: 0 2px; border-radius: 4px; background: var(--control); font-weight: 400; line-height: inherit; white-space: normal; }
 .token[data-src="doubt"] { background: var(--warn-soft); color: var(--on-warn-soft); }
 .token[data-src="none"] { background: var(--danger-soft); }
 .token[data-src="user"], .token[data-src="ruby"] { background: var(--primary-soft); }
-.card.on .token:is([data-src="user"], [data-src="ruby"]) { background: var(--surface); }
 .token rt { font-size: 10px; }
 /* ===== DIALOGS ===== */
 dialog { width: min(480px, 94vw); max-height: min(900px, 92dvh); padding: 0; border: none; border-radius: var(--radius-l); box-shadow: var(--shadow-high); background: var(--surface); color: var(--ink); }
@@ -193,6 +226,15 @@ dialog::backdrop { background: var(--backdrop); }
 .dlg-head h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; }
 .dlg-body { padding: 16px 20px; }
 .dialog-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 0 20px 16px; }
+#help-dialog { width: min(640px, 94vw); }
+.help { max-height: 74vh; overflow: auto; }
+.help h3 { margin: 20px 0 6px; font-size: var(--fs-m); }
+.help h3:first-child { margin-top: 0; }
+.help ol { margin: 0; padding-left: 1.5em; }
+.help dl { display: grid; grid-template-columns: 11.5em minmax(0, 1fr); gap: 6px 12px; margin: 0; }
+.help dt { font-weight: 600; }
+.help dd { margin: 0; color: var(--muted); }
+.help code { font-family: inherit; }
 #word-dialog { width: min(960px, 94vw); max-width: none; height: 88vh; }
 #word-dialog[open] { display: flex; flex-direction: column; }
 #word-dialog .dlg-head { flex-wrap: wrap; }
@@ -231,7 +273,8 @@ td.num { text-align: right; }
 #busy progress:indeterminate { appearance: auto; }
 #drop-cover p { padding: 24px 40px; background: var(--surface); border: 2px solid var(--accent); font-size: 20px; font-weight: 700; pointer-events: none; }
 /* ===== NARROW ===== */
-@media (max-width: 1180px) { .steps { gap: 20px; margin-right: 4px; } .steps button .step-name { display: none; } .steps button { padding: 0 7px; } .steps button[aria-current="step"] .step-name { display: inline; } .steps button[aria-current="step"] { padding-right: 14px; } }
+@media (max-width: 1400px) { .steps { gap: 20px; margin-right: 4px; } .steps button .step-name { display: none; } .steps button { padding: 0 7px; } .steps button[aria-current="step"] .step-name { display: inline; } .steps button[aria-current="step"] { padding-right: 14px; } }
+@media (max-width: 1160px) { .topbar { gap: 4px; } .topbar > button { padding: 3px 7px; font-size: 13px; } #save-state { display: none; } #doc-title { min-width: 50px; } .steps { gap: 18px; margin: 0 2px 0 4px; padding-left: 8px; } .steps button { min-height: 30px; padding: 0 5px; } }
 @media (max-width: 900px) { #view-edit:not(.single) { grid-template-columns: 1fr; grid-template-rows: 40vh minmax(0, 1fr); } #main-splitter { display: none; } .topbar { height: auto; min-height: var(--topbar-h); flex-wrap: wrap; padding: 6px 12px; } #preview-dialog { inset: 0; } }
 </style>
 </head>
@@ -239,12 +282,14 @@ td.num { text-align: right; }
 <header class="topbar">
 <h1>ReflowBook</h1>
 <nav class="steps" id="steps" aria-label="作業の段階"><button id="step-open" type="button"><span class="step-no">1</span><span class="step-name">読み込み</span></button><button id="step-edit" type="button"><span class="step-no">2</span><span class="step-name">編集</span></button><button id="btn-preview" type="button"><span class="step-no">3</span><span class="step-name">プレビュー</span></button></nav>
-<input id="doc-title" type="text" aria-label="教材の題名" data-edit hidden>
+<input id="doc-title" type="text" aria-label="教材の題名" title="教材の題名" data-edit hidden>
+<span id="save-state" class="muted" data-edit hidden></span>
 <span class="spacer"></span>
-<button id="btn-undo" type="button" class="edit-only" data-edit hidden>元に戻す</button>
-<button id="btn-redo" type="button" class="edit-only" data-edit hidden>やり直す</button>
+<button id="btn-undo" type="button" class="edit-only" title="Ctrl+Z" data-edit hidden>元に戻す</button>
+<button id="btn-redo" type="button" class="edit-only" title="Ctrl+Y" data-edit hidden>やり直す</button>
 <button id="btn-words" type="button" class="edit-only" data-edit hidden>読みの一覧</button>
 <button id="btn-open" type="button" class="edit-only" data-edit hidden>別のファイルを開く</button>
+<button id="btn-help" type="button">使い方</button>
 <button id="btn-export" type="button" class="primary" data-edit hidden>HTMLを書き出す</button>
 </header>
 <p id="notice" role="status" hidden></p>
@@ -260,41 +305,54 @@ td.num { text-align: right; }
 <main id="view-edit" hidden>
 <div id="away" hidden><p id="away-page" hidden><span>「元の紙面」を別ウィンドウに表示しています。</span><button type="button">元の画面に戻す</button></p><p id="away-list" hidden><span>「上から読む順番」を別ウィンドウに表示しています。</span><button type="button">元の画面に戻す</button></p></div>
 <section class="pane" id="pane-page" aria-label="元の紙面">
-<div class="area-bar"><span class="area-title">元の紙面</span><button id="btn-add-figure" type="button">範囲を選んで図を足す</button><span class="spacer"></span><div class="zoom" role="group" aria-label="紙面の拡大と縮小"><button id="zoom-out" type="button" aria-label="縮小">−</button><input id="zoom-range" type="range" step="5" aria-label="紙面の大きさ"><button id="zoom-in" type="button" aria-label="拡大">＋</button><output id="zoom-value"></output><button id="fit-whole" type="button">全体表示</button></div><button id="pop-page" type="button">別ウィンドウで開く</button></div>
+<div class="area-bar"><span class="area-title">元の紙面</span><button id="btn-add-figure" type="button">範囲を選んで図を足す</button><span class="spacer"></span><label class="switch" title="紙面に重ねた、番号と色の枠を出したり消したりします"><input id="show-marks" type="checkbox" checked>番号と枠</label><button id="pop-page" type="button">別ウィンドウで開く</button></div>
+<div class="zoom" id="zoom" role="group" aria-label="紙面の拡大と縮小"><button id="zoom-out" type="button" aria-label="縮小">−</button><input id="zoom-range" type="range" step="5" aria-label="紙面の大きさ"><button id="zoom-in" type="button" aria-label="拡大">＋</button><output id="zoom-value"></output><button id="fit-whole" type="button">全体表示</button></div>
 <p id="draw-note" role="status" hidden></p>
 <div class="view" id="page-view"></div>
 </section>
 <div class="splitter" id="main-splitter" role="separator" tabindex="0" title="ドラッグで左右の幅を変える（ダブルクリックで元に戻す）"></div>
 <section class="pane" id="pane-list" aria-label="読む順番と内容">
 <div class="area-bar"><span class="area-title">上から読む順番</span><button id="btn-add-text" type="button">文章を足す</button><span class="spacer"></span><label class="switch"><input id="show-readings" type="checkbox">漢字の読み</label><button id="pop-list" type="button">別ウィンドウで開く</button></div>
+<div id="list-tools" role="toolbar" aria-label="選んだブロックの編集">
+<div class="tool-row"><span id="tool-no" class="badge" hidden></span><select id="tool-type" class="compact" aria-label="種類" title="種類を変える" hidden></select><span id="tool-hint" class="muted"></span><span class="spacer"></span><span class="tool-set"><button type="button" data-act="up" title="Alt+↑">↑ 上へ</button><button type="button" data-act="down" title="Alt+↓">↓ 下へ</button></span><button type="button" data-act="hide" title="書き出すHTMLに出さないようにします。一覧のいちばん下から戻せます">隠す</button></div>
+<div class="tool-row"><span class="tool-set" data-for="text"><button type="button" data-act="bold" title="選んだ文字を太字にする、または太字をやめる（Ctrl+B）"><b>太字</b></button><button type="button" data-act="ruby" title="選んだ漢字にルビを付ける">ルビ</button></span><span class="tool-set" data-for="text"><button type="button" data-act="split" title="カーソルの位置で、2つのブロックに分ける">ここで分ける</button><button type="button" data-act="merge" title="1つ前のブロックとつなげて、1つにする">前とつなぐ</button></span><span class="tool-set" data-for="figure"><button type="button" data-act="recut" title="紙面の上で、図にする範囲をドラッグし直す">図の範囲を選び直す</button></span><span class="tool-set" data-for="table"><button type="button" data-act="to-image" title="表を1枚の画像として出す">表を図に変える</button><button type="button" data-act="head-row" title="1行目を見出しにする、または見出しをやめる">1行目の見出し</button></span><span class="spacer"></span><button type="button" data-act="box" aria-pressed="false" title="コラムや史料のように、枠で囲んで表示するまとまりに入れる">囲み記事に入れる</button></div>
+</div>
 <div class="view" id="list-view"></div>
 </section>
 </main>
 <input id="file-input" type="file" accept=".pdf,.html,.htm,application/pdf,text/html" hidden>
 <div id="busy" hidden><div role="status"><span id="activity-label"></span><progress id="activity-bar"></progress><button id="activity-cancel" type="button">中止</button></div></div>
 <div id="drop-cover" hidden><p>ここにドロップして開く</p></div>
+<dialog id="help-dialog" aria-labelledby="help-title"><div class="dlg-head"><h2 id="help-title">使い方</h2><button type="button" data-close>閉じる</button></div><div class="dlg-body help">
+<h3>編集の進め方</h3>
+<ol><li>左の紙面か右の一覧で、直したいブロックを選びます。番号が読む順番です。</li><li>文章はその場で直せます。種類や順番は、一覧の上のボタンで変えます。番号の所をドラッグしても並べ替えられます。</li><li>「プレビュー」で確かめ、「HTMLを書き出す」を押します。</li></ol>
+<h3>ことばの意味</h3>
+<dl><dt>側注</dt><dd>本文の横や下にある、用語解説や補足です。青い枠に入れて表示します。</dd><dt>囲み記事</dt><dd>コラムや史料など、本文と分けて枠で囲んで表示するまとまりです。</dd><dt>隠した内容</dt><dd>柱やページ番号など、HTMLに出さないものです。一覧のいちばん下から戻せます。</dd></dl>
+<h3>文章の中の記号</h3>
+<dl><dt><code>**太字**</code></dt><dd>太字</dd><dt><code>｜漢字《かんじ》</code></dt><dd>ルビ</dd><dt><code>｜市場《=いちば》</code></dt><dd>読みだけを決める（ルビは出ない）</dd><dt><code>^1^</code></dt><dd>小さな上付き文字</dd></dl>
+<h3>キー操作</h3>
+<dl><dt>Alt + ↑ / ↓</dt><dd>選んだブロックを上下に動かす</dd><dt>Ctrl + B</dt><dd>選んだ文字を太字にする</dd><dt>Ctrl + Z / Ctrl + Y</dt><dd>元に戻す / やり直す</dd><dt>Esc</dt><dd>選ぶのをやめる</dd></dl>
+</div></dialog>
 <dialog id="range-dialog" aria-labelledby="range-title"><form method="dialog"><div class="dlg-head"><h2 id="range-title">変換するページ</h2></div><div class="dlg-body"><p id="range-note"></p><div class="range"><input id="range-from" type="number" min="1" aria-label="最初のページ"><span>から</span><input id="range-to" type="number" min="1" aria-label="最後のページ"><span>まで</span></div><p id="range-error" role="alert"></p></div><div class="dialog-foot"><button type="button" data-close>やめる</button><button class="primary" value="ok">変換する</button></div></form></dialog>
 <dialog id="token-dialog" aria-labelledby="token-title"><form id="token-form" method="dialog"><div class="dlg-head"><h2 id="token-title"></h2></div><div class="dlg-body"><input id="token-reading" type="text" aria-label="読み" autocomplete="off"></div><div class="dialog-foot"><button type="button" data-close>やめる</button><button value="one">ここだけ直す</button><button class="primary" value="all">同じことばをすべて直す</button></div></form></dialog>
 <dialog id="word-dialog" aria-labelledby="word-title"><div class="dlg-head"><h2 id="word-title">読みの一覧</h2><select id="word-filter" aria-label="表示することば"><option value="check">注意が必要なことば</option><option value="all">すべて</option><option value="fixed">直したことば</option></select><input id="word-search" type="search" placeholder="ことばや読みで探す" aria-label="ことばや読みで探す"><span id="word-count" class="bar-label"></span><span class="spacer"></span><button type="button" data-close>閉じる</button></div><p class="dlg-note">ここで直すと、同じことばの読みがすべて変わります。1か所だけ直すときは、例文を選んで移動し、「漢字の読み」を表示して直します。</p><div class="word-scroll"><table><thead><tr><th>ことば</th><th>読み</th><th>回数</th><th>例文</th></tr></thead><tbody id="word-body"></tbody></table><p id="word-note" class="dlg-note"></p></div></dialog>
 <dialog id="preview-dialog" aria-labelledby="preview-title"><div class="area-bar"><h2 id="preview-title" class="area-title" style="margin:0;font-size:inherit">プレビュー</h2><span class="spacer"></span><div class="seg" id="preview-side" role="group" aria-label="並べ方"><button type="button" data-side="off">プレビューだけ</button><button type="button" data-side="on">紙面と並べる</button></div><span class="bar-label">画面の幅</span><div class="seg" id="preview-width" role="group" aria-label="画面の幅"><button type="button" data-width="full" aria-pressed="true">画面いっぱい</button><button type="button" data-width="tablet" aria-pressed="false">タブレット</button><button type="button" data-width="phone" aria-pressed="false">スマホ</button></div><button id="preview-close" type="button">編集に戻る</button></div><div id="preview-body"><div id="preview-page"></div><div class="splitter" id="preview-splitter" role="separator" tabindex="0" title="ドラッグで左右の幅を変える（ダブルクリックで元に戻す）"></div><div id="preview-area"><iframe id="preview-frame" title="出力するHTMLのプレビュー" style="width:100%"></iframe></div></div></dialog>
 <dialog id="export-dialog" aria-labelledby="export-title"><div class="dlg-head"><h2 id="export-title">HTMLを書き出す</h2></div><div class="dlg-body"><ul id="export-checks"></ul><label class="field"><span>分け方</span><select id="export-split"><option value="0">1つのHTMLにまとめる</option><option value="1">見出し（大）ごとに分ける</option><option value="2">見出し（中）ごとに分ける</option></select></label><p id="export-count" class="muted" style="margin:6px 0 0"></p></div><form method="dialog" class="dialog-foot"><button type="button" data-close>やめる</button><button id="export-run" type="button" class="primary">書き出す</button></form></dialog>
 <template id="viewer-bar">
-<aside id="side" aria-label="表示と読み上げ">
-<div class="head"><strong>表示と読み上げ</strong><button id="v-side-close" type="button">閉じる</button></div>
-<div class="sec" role="group" aria-labelledby="size-label"><span id="size-label" class="label">文字の大きさ</span><div class="row"><button id="v-small" type="button" aria-label="文字を小さく">−</button><span id="size-now" aria-live="polite">100%</span><button id="v-large" type="button" aria-label="文字を大きく">＋</button></div></div>
-<div class="sec"><label class="switch"><span>白黒反転</span><input id="v-inv" type="checkbox"></label><label class="switch" id="v-invfig-box" hidden><span>図も反転</span><input id="v-invfig" type="checkbox"></label></div>
-<div class="sec"><label class="label" for="v-kana">わかちがき</label><select id="v-kana"><option value="">なし</option><option value="kana">句読点を空白に</option><option value="words">ことばごとに空白</option></select></div>
-<div class="sec"><label class="label" for="v-rate">読み上げの速さ</label><select id="v-rate"><option value="0.6">とてもゆっくり</option><option value="0.8">ゆっくり</option><option value="1" selected>ふつう</option><option value="1.3">はやい</option><option value="1.6">とてもはやい</option></select><button id="v-read" type="button" class="primary">読み上げる</button></div>
+<aside id="side" aria-label="操作パネル">
+<div class="head"><strong>操作パネル</strong><button id="v-side-close" type="button">閉じる</button></div>
+<section class="group" aria-labelledby="read-label"><h2 id="read-label">読み上げ</h2><button id="v-read" type="button" class="primary">読み上げる</button><div class="line"><label for="v-rate">速さ</label><select id="v-rate"><option value="0.6">とてもゆっくり</option><option value="0.8">ゆっくり</option><option value="1" selected>ふつう</option><option value="1.3">はやい</option><option value="1.6">とてもはやい</option></select></div></section>
 <div id="player" role="group" aria-label="読み上げの操作" hidden><button id="v-prev" type="button">前の文</button><button id="v-pause" type="button">一時停止</button><button id="v-next" type="button">次の文</button><button id="v-stop" type="button">終わる</button></div>
 <p id="v-message" role="status" hidden></p>
-<nav id="toc" aria-labelledby="toc-label"><span id="toc-label" class="label">目次</span><ul id="toc-list"></ul></nav>
+<section class="group" aria-labelledby="show-label"><h2 id="show-label">見え方</h2><div class="line" role="group" aria-labelledby="size-label"><span id="size-label">文字の大きさ</span><span class="size"><button id="v-small" type="button" aria-label="文字を小さく">−</button><span id="size-now" aria-live="polite">100%</span><button id="v-large" type="button" aria-label="文字を大きく">＋</button></span></div><div class="line"><label for="v-kana">わかちがき</label><select id="v-kana"><option value="">なし</option><option value="kana">句読点を空白に</option><option value="words">ことばごとに空白</option></select></div><label class="line switch"><span>白黒反転</span><input id="v-inv" type="checkbox"></label><label class="line switch" id="v-invfig-box" hidden><span>図も反転</span><input id="v-invfig" type="checkbox"></label></section>
+<nav id="toc" class="group" aria-labelledby="toc-label"><h2 id="toc-label">目次</h2><ul id="toc-list"></ul></nav>
 </aside>
-<button id="v-side-open" type="button">表示と読み上げ</button>
+<button id="v-side-open" type="button">操作パネル</button>
 </template>
 <script type="text/plain" id="viewer-css">
 /* ===== TOKENS ===== */
-:root { --bg: #ffffff; --ink: #1b1b1b; --muted: #474747; --line: #d4d4d4; --soft: #f7f7f7; --note: #eef6fd; --accent: #0074c8; --on-accent: #ffffff; --mark: #fae19e; --on-mark: #1b1b1b; --panel: #ffffff; --panel-head: #f7f7f7; --control: rgba(0, 0, 0, .06); --control-hover: rgba(0, 0, 0, .11); --knob: #ffffff; --side: 248px; --zoom: 1; color-scheme: light; }
-:root.inv { --bg: #000000; --ink: #ffffff; --muted: #d0d0d0; --line: #6a6a6a; --soft: #1e1e1e; --note: #14222f; --accent: #6bbcff; --on-accent: #000000; --mark: #ffe58a; --on-mark: #000000; --panel: #1b1b1b; --panel-head: #2e2e2e; --control: rgba(255, 255, 255, .14); --control-hover: rgba(255, 255, 255, .22); --knob: #1b1b1b; color-scheme: dark; }
+:root { --bg: #ffffff; --ink: #1b1b1b; --muted: #474747; --line: #d4d4d4; --soft: #f7f7f7; --note: #eef6fd; --accent: #0074c8; --on-accent: #ffffff; --mark: #fae19e; --on-mark: #1b1b1b; --panel: #dbe4ec; --group: #ffffff; --here: #e1effb; --control: rgba(0, 0, 0, .06); --control-hover: rgba(0, 0, 0, .11); --knob: #ffffff; --side: 288px; --zoom: 1; color-scheme: light; }
+:root.inv { --bg: #000000; --ink: #ffffff; --muted: #d0d0d0; --line: #6a6a6a; --soft: #1e1e1e; --note: #14222f; --accent: #6bbcff; --on-accent: #000000; --mark: #ffe58a; --on-mark: #000000; --panel: #2b3945; --group: #11181e; --here: #1d3d57; --control: rgba(255, 255, 255, .14); --control-hover: rgba(255, 255, 255, .22); --knob: #1b1b1b; color-scheme: dark; }
 /* ===== BASE ===== */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 12px; }
@@ -305,40 +363,44 @@ body { margin: 0; padding-right: var(--side); background: var(--bg); color: var(
 button, select, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* ===== SIDE PANEL ===== */
-#side { position: fixed; top: 0; right: 0; bottom: 0; z-index: 5; width: var(--side); display: flex; flex-direction: column; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); font-size: 14px; line-height: 1.4; }
+#side { position: fixed; top: 0; right: 0; bottom: 0; z-index: 5; width: var(--side); display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 0 10px 10px; background: var(--panel); font-size: 14px; line-height: 1.4; }
 #side > * { flex: none; }
-#side .head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 4px 8px 4px 14px; background: var(--panel-head); border-bottom: 1px solid var(--line); }
-#side .sec, #player { display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-#side .row { display: grid; grid-template-columns: 1fr 4em 1fr; align-items: center; }
-#side .label { font-size: 12px; font-weight: 600; color: var(--muted); }
+#side .head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin: 0 -10px -10px; padding: 2px 10px 2px 16px; background: var(--panel); font-size: 15px; }
+#side .group, #player { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--group); }
+#side h2 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
+#side .line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
 #side button, #side select, #v-side-open { min-height: 44px; border-radius: 10px; }
-#side button, #v-side-open { padding: 4px 12px; border: none; background: var(--control); font-weight: 500; cursor: pointer; }
+#side button, #v-side-open { padding: 4px 12px; border: none; background: var(--control); font-weight: 600; cursor: pointer; }
 #side button:hover:not(:disabled) { background: var(--control-hover); }
 #side button:disabled { opacity: .45; cursor: not-allowed; }
 #side button.primary { background: var(--accent); color: var(--on-accent); font-weight: 700; }
-#side select { width: 100%; padding: 4px 8px; border: 1px solid var(--line); background: var(--panel); }
-#v-small, #v-large { font-size: 20px; line-height: 1; }
-#size-now { text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
-.switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; font-weight: 500; cursor: pointer; }
-.switch input { appearance: none; position: relative; width: 44px; height: 24px; margin: 0; border-radius: 999px; background: var(--control-hover); cursor: pointer; transition: background .175s; }
+#side button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(.9); }
+#side select { width: 150px; padding: 4px 8px; border: 1px solid var(--line); background: var(--group); }
+.size { display: inline-flex; align-items: center; border-radius: 10px; background: var(--control); }
+#side .size button { width: 44px; padding: 0; background: transparent; font-size: 20px; line-height: 1; }
+#side .size button:hover:not(:disabled) { background: var(--control-hover); }
+#size-now { min-width: 3.6em; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.switch { cursor: pointer; }
+.switch input { appearance: none; position: relative; width: 44px; height: 24px; margin: 0; border-radius: 999px; background: var(--muted); cursor: pointer; transition: background .175s; }
 .switch input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--knob); transition: transform .175s; }
 .switch input:checked { background: var(--accent); }
 .switch input:checked::before { transform: translateX(20px); }
-#player { grid-template-columns: 1fr 1fr; }
-#v-message { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--mark); color: var(--on-mark); }
-#toc { padding: 12px 0; }
-#toc .label { padding: 0 14px; }
-#toc ul { list-style: none; margin: 6px 0 0; padding: 0; }
-#toc a { display: block; padding: 9px 14px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+#player { grid-template-columns: 1fr 1fr; gap: 6px; }
+#v-message { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--mark); color: var(--on-mark); }
+#side #toc { flex: 1 0 auto; align-content: start; }
+#toc ul { list-style: none; margin: 0 -6px; padding: 0; }
+#toc a { display: flex; align-items: center; min-height: 40px; padding: 6px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 #toc a:hover { background: var(--control); }
-#toc .l3 a { padding-left: 28px; }
-#toc .l4 a { padding-left: 42px; }
+#toc a[aria-current] { background: var(--here); color: var(--accent); font-weight: 700; }
+#toc .d0 a { font-weight: 700; }
+#toc .d1 a { padding-left: 24px; }
+#toc .d2 a { padding-left: 38px; font-size: 13px; }
 #v-side-open { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 6; display: none; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 700; }
 .side-off #v-side-open { display: block; }
-.side-off #side { top: auto; bottom: calc(64px + env(safe-area-inset-bottom)); right: 6px; width: 72px; max-height: 80vh; border: none; background: none; }
+.side-off #side { top: auto; bottom: calc(64px + env(safe-area-inset-bottom)); right: 6px; width: 72px; max-height: 80vh; padding: 0; background: none; }
 .side-off #side > :not(#player, #v-message) { display: none; }
-.side-off #player { grid-template-columns: 1fr; gap: 6px; padding: 0; border: none; }
-.side-off #player button { padding: 4px 2px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
+.side-off #player { grid-template-columns: 1fr; gap: 6px; padding: 0; background: none; }
+.side-off #player button { padding: 4px 2px; background: var(--group); border: 1px solid var(--line); font-size: 12px; }
 .side-off #v-message { position: fixed; left: 12px; right: 90px; bottom: 12px; border-radius: 10px; }
 /* ===== BOOK ===== */
 #book { padding: 16px 20px 40vh; font-size: calc(18px * var(--zoom)); overflow-wrap: anywhere; line-break: strict; }
@@ -384,7 +446,7 @@ rt { font-size: .5em; }
 .now { background: var(--mark); color: var(--on-mark); border-radius: 3px; }
 .now a:not(.tag) { color: inherit; }
 .nojs { padding: 16px; }
-@media (max-width: 700px) { body { padding-right: 0; } #side { width: min(300px, 86vw); } #book { padding-inline: 14px; } }
+@media (max-width: 700px) { body { padding-right: 0; } #side { width: min(320px, 88vw); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .4); } .side-off #side { width: 72px; box-shadow: none; } #book { padding-inline: 14px; } }
 @media print { #side, #v-side-open { display: none !important; } body { padding-right: 0 !important; } #book { padding: 0; } }
 </script>
 <script type="text/plain" id="viewer-js">
@@ -398,6 +460,7 @@ rt { font-size: .5em; }
     blocks: "#book > h2, #book > h3, #book > h4, #book > p, .note p, .box h4, .box p, figcaption, th, td",
     narrow: 700,
     edge: 8,
+    here: 80,
     text: { read: "読み上げる", reading: "読み上げを終わる", pause: "一時停止", resume: "続ける", noVoice: "この端末に日本語の音声が見つかりません。端末の設定で日本語の音声を追加してください。", noSpeech: "このブラウザーは読み上げに対応していません。", failed: "読み上げを始められませんでした。端末の音量と音声の設定を確かめてください。" }
   };
   const el = (id) => document.getElementById(id);
@@ -477,18 +540,31 @@ rt { font-size: .5em; }
   class Contents {
     constructor(display) {
       const list = el("toc-list");
+      this.items = [];
+      const above = [];
       for (const h of document.querySelectorAll("#book h2, #book h3, #book > h4")) {
         const li = document.createElement("li");
-        li.className = `l${h.tagName[1]}`;
+        const level = Number(h.tagName[1]);
+        while (above.length && above[above.length - 1] >= level) above.pop();
+        li.className = `d${above.length}`;
+        above.push(level);
         const a = document.createElement("a");
         a.href = `#${h.id}`;
         a.append(...[...h.cloneNode(true).childNodes]);
         a.querySelectorAll("a").forEach((x) => x.replaceWith(...x.childNodes));
         a.addEventListener("click", () => { if (narrow()) display.set({ side: false }); });
+        this.items.push({ h, a });
         li.append(a);
         list.append(li);
       }
       el("toc").hidden = !list.children.length;
+      let waiting = false;
+      addEventListener("scroll", () => {
+        if (waiting) return;
+        waiting = true;
+        requestAnimationFrame(() => { waiting = false; this.track(); });
+      }, { passive: true });
+      this.track();
       if (location.protocol === "about:") document.addEventListener("click", (e) => {
         const a = e.target.closest('a[href^="#"]');
         if (!a) return;
@@ -496,6 +572,16 @@ rt { font-size: .5em; }
         el(a.getAttribute("href").slice(1))?.scrollIntoView();
       });
       document.addEventListener("keydown", (e) => { if (e.key === "Escape" && narrow() && display.state.side) display.set({ side: false }); });
+    }
+    track() {
+      const now = this.items.findLast((x) => x.h.getBoundingClientRect().top <= VIEWER.here) || this.items[0];
+      if (!now || now === this.now) return;
+      this.now?.a.removeAttribute("aria-current");
+      this.now = now;
+      now.a.setAttribute("aria-current", "true");
+      const [side, r] = [el("side"), now.a.getBoundingClientRect()];
+      const box = side.getBoundingClientRect();
+      if (r.height && (r.top < box.top + VIEWER.here || r.bottom > box.bottom)) side.scrollTop += r.top - box.top - box.height / 2;
     }
   }
 
@@ -835,7 +921,7 @@ const USER_SETTINGS = {
     actDict: "読みの辞書を準備しています",
     actBuild: "HTMLを作っています",
     cancelled: "中止しました。",
-    loaded: (n) => `${n}ページを変換しました。種類と順番を確かめてください。`,
+    loaded: (n) => `${n}ページを変換しました。左の紙面と見比べて、種類と順番を確かめてください。`,
     reopened: "書き出したHTMLを開きました。続きから編集できます。",
     resumed: "前回の続きを開きました。",
     pdfLinked: "元のPDFを表示しました。",
@@ -859,8 +945,24 @@ const USER_SETTINGS = {
     emptyPage: "このページには、出力する内容がありません。",
     hiddenCount: (n) => `隠した内容（${n}件）`,
     furniture: "柱・ノンブル",
-    boxOn: "囲みの中",
-    missingAlt: "代替テキストが空です",
+    boxHead: "囲み記事",
+    boxHint: "HTMLでは、この範囲を枠で囲んで表示します",
+    boxIn: "囲み記事に入れる",
+    boxOut: "囲み記事から出す",
+    pickHint: "直したいブロックを選んでください",
+    hiddenHint: "隠した内容です。「表示に戻す」で一覧に戻ります",
+    needPick: { bold: "太字にする文字を選んでから、押してください。", ruby: "ルビを付ける漢字を選んでから、押してください。", split: "文章の中の、分けたい所にカーソルを置いてから、押してください。" },
+    hid: "隠しました。一覧のいちばん下の「隠した内容」か、「元に戻す」で戻せます。",
+    dragHint: "ドラッグで順番を変える",
+    legend: "記号：**太字**　｜漢字《かんじ》はルビ　^1^は上付き",
+    emptyText: "（文章がありません）",
+    noCaption: "（説明文がありません）",
+    altShort: "代替テキストなし",
+    missingAlt: "代替テキストが空です。図の内容を短く書くと、読み上げで伝わります。",
+    saving: "保存しています",
+    savedAt: (d) => `自動保存 ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`,
+    saveFailed: "自動保存できません",
+    close: "閉じる",
     innerText: "図の中の文字：",
     drawAdd: "紙面の上で、図にする範囲をドラッグしてください。Escでやめます。",
     drawFix: "紙面の上で、新しい範囲をドラッグしてください。Escでやめます。",
@@ -1003,6 +1105,20 @@ class Markup {
     const ruby = reading ? { text: reading, silent: !visible } : undefined;
     for (const c of hit) c.ruby = ruby;
     return Markup.fromChars(chars);
+  }
+  static rawAt(text, n) {
+    let seen = 0;
+    let at = 0;
+    for (const m of text.matchAll(Markup.PATTERN)) {
+      const gap = m.index - at;
+      if (n <= seen + gap) return at + n - seen;
+      seen += gap;
+      const inner = m[4] === undefined ? (m[1] ?? m[5]) : Markup.plain(m[4]);
+      if (n < seen + inner.length) return m[4] === undefined ? m.index : m.index + 2 + Markup.rawAt(m[4], n - seen);
+      seen += inner.length;
+      at = m.index + m[0].length;
+    }
+    return Math.min(text.length, at + n - seen);
   }
   static safeCut(text, pos) {
     for (const m of text.matchAll(Markup.PATTERN)) if (pos > m.index && pos < m.index + m[0].length) return m.index + m[0].length;
@@ -3435,8 +3551,12 @@ class AutoSave {
     this.id = id || `w${Date.now().toString(36)}`;
   }
   touch() {
+    this.show(USER_SETTINGS.text.saving);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), this.cfg.delayMs);
+  }
+  show(text) {
+    UI.byId("save-state").textContent = text;
   }
   async flush() {
     clearTimeout(this.timer);
@@ -3449,7 +3569,9 @@ class AutoSave {
       for (const [key, a] of assets) if (!this.saved.has(key)) { await this.store.put(this.cfg.files, a, `${id}|a|${key}`); this.saved.add(key); }
       await this.store.put(this.cfg.works, { id, title: doc.title, time: Date.now(), doc });
       await this.prune();
+      if (!this.timer) this.show(USER_SETTINGS.text.savedAt(new Date()));
     } catch (err) {
+      this.show(USER_SETTINGS.text.saveFailed);
       if (!this.warned) this.app.notice(USER_SETTINGS.text.errStore, true);
       this.warned = true;
     }
@@ -3561,11 +3683,12 @@ class App {
       this.openFile(f);
     });
     both("keydown", (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || /^(TEXTAREA|INPUT)$/.test(e.target.tagName) || !this.doc) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target.tagName === "INPUT" || (e.target.tagName === "TEXTAREA" && this.editor.dirty(e.target)) || !this.doc) return;
       const k = e.key.toLowerCase();
       if (k === "z" && !e.shiftKey) { e.preventDefault(); UI.byId("btn-undo").click(); }
       if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); UI.byId("btn-redo").click(); }
     });
+    on(UI.byId("btn-help"), "click", () => UI.byId("help-dialog").showModal());
     on(UI.byId("resume-list"), "click", (e) => {
       const b = e.target.closest("button[data-id]");
       if (!b) return;
@@ -3577,7 +3700,10 @@ class App {
   }
   notice(text, bad = false) {
     const n = UI.byId("notice");
-    n.textContent = text;
+    const shut = UI.el("button", "small", USER_SETTINGS.text.close);
+    shut.type = "button";
+    shut.addEventListener("click", () => { n.hidden = true; });
+    n.replaceChildren(UI.el("span", "", text), shut);
     n.classList.toggle("bad", bad);
     n.hidden = !text;
     clearTimeout(this.noticeTimer);
@@ -3813,7 +3939,7 @@ class App {
 // ===== PANE LAYOUT =====
 class PaneLayout {
   constructor() {
-    this.state = { main: 0.5, compare: 0.5, side: false };
+    this.state = { main: 0.5, compare: 0.5, side: false, marks: true };
     try {
       const saved = JSON.parse(localStorage.getItem(USER_SETTINGS.layoutView.key)) || {};
       for (const k of Object.keys(this.state)) if (typeof saved[k] === typeof this.state[k]) this.state[k] = saved[k];
@@ -3986,6 +4112,7 @@ class PageView {
     this.layer.id = "page-layer";
     this.frame.append(this.canvas, this.layer);
     this.pane.append(this.frame, this.none);
+    this.bar.root.append(UI.byId("zoom"));
     this.root.append(this.bar.root, this.pane);
     this.bindings = [];
     const on = (id, name, fn) => { const n = UI.byId(id); n.addEventListener(name, fn); this.bindings.push([n, name, fn]); };
@@ -3994,6 +4121,10 @@ class PageView {
     on("zoom-in", "click", () => this.setZoom((Math.floor(this.zoom / step + 0.01) + 1) * step));
     on("zoom-range", "input", (e) => this.setZoom(Number(e.target.value) / 100));
     on("fit-whole", "click", () => this.setZoom(1));
+    const marks = UI.byId("show-marks");
+    marks.checked = editor.layout.state.marks;
+    this.layer.classList.toggle("bare", !marks.checked);
+    on("show-marks", "change", () => { editor.layout.set({ marks: marks.checked }); this.layer.classList.toggle("bare", !marks.checked); });
     this.watch();
     this.renderZoom();
   }
@@ -4117,7 +4248,7 @@ class ListView {
     this.sizer = new win.ResizeObserver(() => {
       if (this.pane.clientWidth === this.width) return;
       this.width = this.pane.clientWidth;
-      this.list.querySelectorAll("textarea").forEach(Editor.fit);
+      this.fit();
     });
     this.sizer.observe(this.pane);
   }
@@ -4132,7 +4263,21 @@ class ListView {
     const here = this.editor.blocksOn(this.page);
     const shown = here.filter((b) => !b.hidden);
     const hidden = here.filter((b) => b.hidden);
-    const nodes = shown.map((b, i) => this.editor.card(b, i + 1));
+    const nodes = [];
+    let group = null;
+    shown.forEach((b, i) => {
+      const card = this.editor.card(b, i + 1);
+      if (!b.box) { group = null; nodes.push(card); return; }
+      if (group?.dataset.box !== b.box) {
+        group = UI.el("section", "box-group");
+        group.dataset.box = b.box;
+        const head = UI.el("p", "box-head");
+        head.append(UI.el("b", "", t.boxHead), UI.el("span", "muted", t.boxHint));
+        group.append(head);
+        nodes.push(group);
+      }
+      group.append(card);
+    });
     if (!shown.length) nodes.push(UI.el("p", "muted", t.emptyPage));
     if (hidden.length) {
       const d = UI.el("details", "hidden-list");
@@ -4142,7 +4287,14 @@ class ListView {
       nodes.push(d);
     }
     this.list.replaceChildren(...nodes);
-    this.list.querySelectorAll("textarea").forEach(Editor.fit);
+    this.fit();
+    this.editor.renderTools();
+  }
+  fit() {
+    this.list.querySelectorAll(".card.on textarea").forEach(Editor.fit);
+  }
+  shownCards() {
+    return [...this.list.querySelectorAll(".card:not([data-hidden])")];
   }
   refresh(focus) {
     const top = this.pane.scrollTop;
@@ -4150,24 +4302,34 @@ class ListView {
     const active = this.list.contains(focused) ? focused.closest(".card")?.dataset.id : null;
     this.render();
     this.pane.scrollTop = top;
-    if (active && !focus?.quiet) this.cardOf(active)?.scrollIntoView({ block: "nearest" });
+    const to = focus?.id || (!focus?.quiet && active);
+    if (to) this.cardOf(to)?.scrollIntoView({ block: "nearest" });
   }
   sync() {
     const blocks = new Map(this.editor.doc.blocks.map((b) => [b.id, b]));
     const focused = this.list.ownerDocument.activeElement;
     for (const a of this.list.querySelectorAll("textarea")) {
       const b = blocks.get(a.closest(".card").dataset.id);
-      const value = (a.name === "cell" ? b?.rows?.[a.dataset.row]?.[a.dataset.col]?.t : b?.[a.name]) || "";
+      const value = b ? Editor.valueOf(b, { ...a.dataset, name: a.name }) : "";
       if (a === focused || a.value === value) continue;
       a.value = value;
       Editor.fit(a);
     }
+    for (const n of this.list.querySelectorAll(".shown")) {
+      const b = blocks.get(n.closest(".card").dataset.id);
+      if (b) Editor.paint(n, Editor.valueOf(b, n.dataset));
+    }
+    this.editor.renderTools();
   }
   cardOf(id) {
     return this.list.querySelector(`.card[data-id="${id}"]`);
   }
   mark(id) {
-    for (const n of this.list.querySelectorAll(".card")) n.classList.toggle("on", n.dataset.id === id);
+    const card = this.cardOf(id);
+    const top = card?.getBoundingClientRect().top;
+    for (const n of this.list.querySelectorAll(".card")) n.classList.toggle("on", n === card);
+    this.fit();
+    if (card) this.pane.scrollTop += card.getBoundingClientRect().top - top;
   }
   reveal(id) {
     const card = this.cardOf(id);
@@ -4199,14 +4361,20 @@ class Editor {
     const on = (node, name, fn) => { node.addEventListener(name, fn); this.bindings.push([node, name, fn]); };
     on(UI.byId("btn-add-figure"), "click", () => this.startDraw(null));
     on(UI.byId("btn-add-text"), "click", () => this.addText());
-    on(UI.byId("show-readings"), "change", () => this.listView.render());
+    on(UI.byId("show-readings"), "change", () => { this.commit(); this.listView.refresh({ id: this.selected }); });
     const { layer } = this.pageView;
     on(layer, "pointerdown", (e) => this.pointerDown(e));
     on(layer, "pointermove", (e) => this.pointerMove(e));
     on(layer, "pointerup", (e) => this.pointerUp(e));
     const { list } = this.listView;
+    const tools = UI.byId("list-tools");
+    on(tools, "pointerdown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+    on(tools, "click", (e) => { const n = e.target.closest("button[data-act]"); if (n) this.act(n.dataset.act); });
+    on(UI.byId("tool-type"), "change", (e) => this.setType(e.target.value));
+    on(UI.byId("pane-list"), "keydown", (e) => this.onKey(e));
+    on(list, "pointerdown", (e) => { const n = e.target.closest(".shown"); if (n && e.button === 0 && e.pointerType !== "touch") { e.preventDefault(); this.write(n, e); } });
     on(list, "click", (e) => this.onClick(e));
-    on(list, "focusin", (e) => { const c = e.target.closest(".card"); if (c) this.select(c.dataset.id, "list"); });
+    on(list, "focusin", (e) => { if (e.target.matches(".shown")) this.write(e.target); });
     on(list, "change", (e) => this.onChange(e));
     on(list, "input", (e) => { if (e.target.matches("textarea")) Editor.fit(e.target); });
     on(list, "dragstart", (e) => this.dragStart(e));
@@ -4235,6 +4403,7 @@ class Editor {
   showPage(p) {
     if (!this.doc) return;
     const page = this.clamp(p);
+    this.commit();
     this.selected = null;
     this.endDraw();
     this.pageView.show(page);
@@ -4272,45 +4441,61 @@ class Editor {
     if (title) b.title = title;
     return b;
   }
+  static valueOf(b, { name, row, col }) {
+    return (name === "cell" ? b.rows?.[row]?.[col]?.t : b[name]) || "";
+  }
+  static paint(node, text) {
+    const t = USER_SETTINGS.text;
+    node.classList.toggle("empty", !text);
+    if (!text) { node.textContent = { text: t.emptyText, caption: t.noCaption }[node.dataset.name] || ""; return; }
+    node.replaceChildren(...Markup.parse(text).map((r) => {
+      let n = r.t;
+      if (r.r && !r.silent) { n = UI.el("ruby", "", r.t); n.append(UI.el("rt", "", r.r)); }
+      if (r.sup) n = UI.el("sup", "", r.t);
+      if (!r.b) return n;
+      const bold = UI.el("b");
+      bold.append(n);
+      return bold;
+    }));
+  }
+  static shown(b, at) {
+    const n = UI.el("div", "shown");
+    Object.assign(n.dataset, at);
+    n.tabIndex = 0;
+    Editor.paint(n, Editor.valueOf(b, at));
+    return n;
+  }
+  static typeOf(b) {
+    return b.type === "heading" ? `heading${b.level}` : b.type;
+  }
   card(b, no) {
     const t = USER_SETTINGS.text;
     const card = UI.el("article", "card");
     card.dataset.id = b.id;
     card.dataset.type = b.type;
+    card.tabIndex = -1;
     card.classList.toggle("on", b.id === this.selected);
-    card.classList.toggle("boxed", !!b.box);
     const head = UI.el("div", "card-head");
+    const kind = UI.el("span", "kind", b.role === "furniture" && b.hidden ? t.furniture : t.types[Editor.typeOf(b)]);
+    card.append(head);
     if (b.hidden) {
-      head.append(UI.el("span", "muted", b.role === "furniture" ? t.furniture : t.types[b.type === "heading" ? `heading${b.level}` : b.type]), UI.el("span", "peek", TextTool.shorten(Markup.plain(b.text || b.caption || b.inner || ""), 40)), Editor.button("show", "表示に戻す"));
-      card.append(head);
+      card.dataset.hidden = "";
+      head.append(kind, UI.el("span", "peek", TextTool.shorten(Markup.plain(b.text || b.caption || b.inner || ""), 40)), Editor.button("show", "表示に戻す"));
       return card;
     }
-    const grip = UI.el("span", "grip", String(no));
-    grip.draggable = true;
-    grip.title = "ドラッグで順番を変える";
-    const type = UI.el("select");
-    type.name = "type";
-    type.setAttribute("aria-label", "種類");
-    const kinds = b.type === "table" ? ["table"] : b.type === "figure" ? ["figure"] : ["heading1", "heading2", "heading3", "para", "note"];
-    for (const k of kinds) { const o = UI.el("option", "", t.types[k]); o.value = k; type.append(o); }
-    type.value = b.type === "heading" ? `heading${b.level}` : b.type;
-    const boxLabel = UI.el("label", "check");
-    const box = UI.el("input");
-    box.type = "checkbox";
-    box.name = "box";
-    box.checked = !!b.box;
-    boxLabel.append(box, t.boxOn);
-    head.append(grip, type, boxLabel, UI.el("span", "space"), Editor.button("up", "↑", "上へ"), Editor.button("down", "↓", "下へ"), Editor.button("hide", "隠す", "出力しない"));
-    card.append(head);
+    head.draggable = true;
+    head.title = t.dragHint;
+    head.append(UI.el("span", "badge", String(no)), kind, UI.el("span", "spacer"));
+    if (b.type === "figure" && !b.alt) head.append(UI.el("span", "chip", t.altShort));
+    const grip = UI.el("span", "grip");
+    grip.setAttribute("aria-hidden", "true");
+    head.append(grip);
+    const readings = UI.byId("show-readings").checked;
+    card.classList.toggle("reading", readings);
     if (b.type === "figure") this.figureBody(card, b);
     else if (b.type === "table") this.tableBody(card, b);
-    else {
-      card.append(Editor.area("text", b.text, "文章"));
-      const tools = UI.el("div", "tools");
-      tools.append(Editor.button("split", "カーソルの位置で分ける"), Editor.button("merge", "前の文章とつなぐ"), Editor.button("bold", "太字", "選んだ文字を太字にする、または太字をやめる"), Editor.button("ruby", "ルビ", "選んだ漢字にルビを付ける"));
-      card.append(tools);
-    }
-    if (UI.byId("show-readings").checked) card.append(this.readings(b));
+    else card.append(Editor.shown(b, { name: "text" }), Editor.area("text", b.text, "文章"), UI.el("p", "legend muted", t.legend));
+    if (readings) card.append(this.readings(b));
     return card;
   }
   figureBody(card, b) {
@@ -4321,17 +4506,12 @@ class Editor {
       img.alt = "";
       card.append(img);
     }
-    card.append(Editor.field("説明文（キャプション）", Editor.area("caption", b.caption, "説明文")), Editor.field("代替テキスト（読み上げで伝える図の内容）", Editor.area("alt", b.alt, "代替テキスト")));
+    card.append(Editor.shown(b, { name: "caption" }), Editor.field("説明文（キャプション）", Editor.area("caption", b.caption, "説明文")), Editor.field("代替テキスト（読み上げで伝える図の内容）", Editor.area("alt", b.alt, "代替テキスト")));
     if (!b.alt) card.append(UI.el("p", "warn", USER_SETTINGS.text.missingAlt));
-    if (b.inner) card.append(UI.el("p", "muted selectable", USER_SETTINGS.text.innerText + b.inner));
-    const tools = UI.el("div", "tools");
-    const recut = Editor.button("recut", "範囲を選び直す");
-    recut.disabled = !this.app.pdfData;
-    tools.append(recut);
-    card.append(tools);
+    if (b.inner) card.append(UI.el("p", "inner muted selectable", USER_SETTINGS.text.innerText + b.inner));
   }
   tableBody(card, b) {
-    card.append(Editor.field("説明文（キャプション）", Editor.area("caption", b.caption, "説明文")));
+    card.append(Editor.shown(b, { name: "caption" }), Editor.field("説明文（キャプション）", Editor.area("caption", b.caption, "説明文")));
     const wrap = UI.el("div", "table-wrap");
     const table = UI.el("table");
     b.rows.forEach((r, i) => {
@@ -4343,17 +4523,48 @@ class Editor {
         const a = Editor.area("cell", c.t, `${i + 1}行目 ${k + 1}番目`);
         a.dataset.row = i;
         a.dataset.col = k;
-        td.append(a);
+        td.append(Editor.shown(b, { name: "cell", row: i, col: k }), a);
         tr.append(td);
       });
       table.append(tr);
     });
     wrap.append(table);
-    const tools = UI.el("div", "tools");
-    const img = Editor.button("to-image", "表を図（画像）に変える");
-    img.disabled = !this.app.pdfData;
-    tools.append(img, Editor.button("head-row", "1行目の見出しを切り替える"));
-    card.append(wrap, tools);
+    card.append(wrap);
+  }
+  // TOOLS
+  get block() {
+    return this.doc?.blocks.find((b) => b.id === this.selected);
+  }
+  neighbors(b) {
+    const here = this.blocksOn(b.page).filter((x) => !x.hidden);
+    return { here, at: here.indexOf(b) };
+  }
+  renderTools() {
+    const t = USER_SETTINGS.text;
+    const b = this.block;
+    const live = b && !b.hidden ? b : null;
+    const bar = UI.byId("list-tools");
+    const type = UI.byId("tool-type");
+    const no = UI.byId("tool-no");
+    const { here, at } = live ? this.neighbors(live) : { here: [], at: -1 };
+    const kind = !live || /^(para|note|heading)$/.test(live.type) ? "text" : live.type;
+    no.hidden = type.hidden = !live;
+    UI.byId("tool-hint").hidden = !!live;
+    UI.byId("tool-hint").textContent = b?.hidden ? t.hiddenHint : t.pickHint;
+    for (const n of bar.querySelectorAll("[data-for]")) n.hidden = n.dataset.for !== kind;
+    for (const n of bar.querySelectorAll("button")) n.disabled = !live;
+    const box = bar.querySelector('[data-act="box"]');
+    box.textContent = live?.box ? t.boxOut : t.boxIn;
+    box.setAttribute("aria-pressed", String(!!live?.box));
+    if (!live) return;
+    no.textContent = at + 1;
+    no.dataset.type = live.type;
+    const kinds = kind === "text" ? ["heading1", "heading2", "heading3", "para", "note"] : [kind];
+    type.replaceChildren(...kinds.map((k) => { const o = UI.el("option", "", t.types[k]); o.value = k; return o; }));
+    type.value = Editor.typeOf(live);
+    type.disabled = kinds.length < 2;
+    const off = { up: at === 0, down: at === here.length - 1, merge: !/^(para|note|heading)$/.test(here[at - 1]?.type), recut: !this.app.pdfData, "to-image": !this.app.pdfData };
+    for (const [k, v] of Object.entries(off)) if (v) bar.querySelector(`[data-act="${k}"]`).disabled = true;
   }
   readings(b) {
     const box = UI.el("div", "tokens");
@@ -4386,23 +4597,68 @@ class Editor {
   }
   select(id, from) {
     if (this.selected === id && from !== "page") return;
+    this.commit();
     this.selected = id;
-    if (from === "page") this.listView.reveal(id);
     this.listView.mark(id);
+    if (from === "page") this.listView.reveal(id);
+    this.renderTools();
     this.pageView.mark(id);
     if (from !== "page") this.pageView.reveal();
   }
   // CHANGES
   onChange(e) {
-    const card = e.target.closest(".card");
-    const b = this.doc.blocks.find((x) => x.id === card?.dataset.id);
-    if (!b) return;
-    const v = e.target.value;
-    const { name } = e.target;
-    if (name === "text" || name === "caption" || name === "alt") this.app.updateBlock(b.id, { [name]: v.replace(/\r?\n/g, "") }, name !== "alt");
-    else if (name === "cell") this.setCell(b, Number(e.target.dataset.row), Number(e.target.dataset.col), v.replace(/\r?\n/g, ""));
-    else if (name === "type") this.app.updateBlock(b.id, /^heading/.test(v) ? { type: "heading", level: Number(v.slice(-1)) } : { type: v });
-    else if (name === "box") this.setBox(b, e.target.checked);
+    this.keep(e.target);
+  }
+  dirty(area) {
+    const b = this.doc?.blocks.find((x) => x.id === area.closest(".card")?.dataset.id);
+    return !!b && area.value.replace(/\r?\n/g, "") !== Editor.valueOf(b, { ...area.dataset, name: area.name });
+  }
+  keep(area) {
+    if (!area.name || !this.dirty(area)) return;
+    const { name, value } = area;
+    const b = this.doc.blocks.find((x) => x.id === area.closest(".card").dataset.id);
+    const v = value.replace(/\r?\n/g, "");
+    if (name === "cell") this.setCell(b, Number(area.dataset.row), Number(area.dataset.col), v); else this.app.updateBlock(b.id, { [name]: v }, true);
+  }
+  commit() {
+    if (this.selected && this.doc) this.listView.cardOf(this.selected)?.querySelectorAll("textarea").forEach((a) => this.keep(a));
+  }
+  setType(v) {
+    const id = this.selected;
+    this.commit();
+    this.app.updateBlock(id, /^heading/.test(v) ? { type: "heading", level: Number(v.slice(-1)) } : { type: v });
+  }
+  write(node, e) {
+    const { id } = node.closest(".card").dataset;
+    const { name, row, col } = node.dataset;
+    const n = e ? Editor.offsetAt(node, e) : 0;
+    this.select(id, "list");
+    const at = row === undefined ? "" : `[data-row="${row}"][data-col="${col}"]`;
+    const area = this.listView.cardOf(id)?.querySelector(`textarea[name="${name}"]${at}`);
+    if (!area) return;
+    const pos = Markup.rawAt(area.value, n);
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(pos, pos);
+  }
+  static offsetAt(node, e) {
+    const doc = node.ownerDocument;
+    const hit = doc.caretPositionFromPoint?.(e.clientX, e.clientY);
+    const range = hit ? { startContainer: hit.offsetNode, startOffset: hit.offset } : doc.caretRangeFromPoint?.(e.clientX, e.clientY);
+    if (!range || node.classList.contains("empty")) return 0;
+    let n = 0;
+    const walk = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const t = walk.currentNode;
+      const reading = !!t.parentElement.closest("rt");
+      if (t === range.startContainer) return n + (reading ? 0 : range.startOffset);
+      if (!reading) n += t.data.length;
+    }
+    return n;
+  }
+  onKey(e) {
+    const act = e.altKey && !e.ctrlKey ? { ArrowUp: "up", ArrowDown: "down" }[e.key] : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" ? "bold" : null;
+    if (act && this.block) { e.preventDefault(); if (!UI.byId("list-tools").querySelector(`[data-act="${act}"]`).disabled) this.act(act); }
+    if (e.key === "Escape" && !this.drawing && this.selected && !e.isComposing) this.select(null, "list");
   }
   setCell(b, row, col, t) {
     this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i === row ? r.map((c, k) => (k === col ? { ...c, t } : c)) : r)) }, true);
@@ -4434,53 +4690,72 @@ class Editor {
     const btn = e.target.closest("button[data-act]");
     const card = e.target.closest(".card");
     if (!card) return;
-    if (!btn) { this.select(card.dataset.id, "list"); return; }
     const b = this.doc.blocks.find((x) => x.id === card.dataset.id);
-    const here = this.blocksOn(b.page).filter((x) => !x.hidden);
-    const at = here.indexOf(b);
-    const area = card.querySelector('textarea[name="text"]');
+    if (btn?.dataset.act === "token") this.openToken(b, btn);
+    else if (btn?.dataset.act === "show") { this.selected = b.id; this.app.updateBlock(b.id, { hidden: undefined, role: undefined }); }
+    else if (e.target.closest(".shown") && !card.classList.contains("on")) this.write(e.target.closest(".shown"), e);
+    else this.select(card.dataset.id, "list");
+  }
+  act(name) {
+    const area = this.listView.cardOf(this.selected)?.querySelector('textarea[name="text"]');
+    const from = area?.selectionStart;
+    const to = area?.selectionEnd;
+    this.commit();
+    const b = this.block;
+    if (!b) return;
+    const { here, at } = this.neighbors(b);
     const acts = {
       up: () => { if (at > 0) this.moveBlock(b.id, here[at - 1].id); },
       down: () => { if (at < here.length - 1) this.moveBlock(b.id, here[at + 2]?.id); },
-      hide: () => this.app.updateBlock(b.id, { hidden: true }),
-      show: () => this.app.updateBlock(b.id, { hidden: undefined, role: undefined }),
-      split: () => this.split(b, area),
+      hide: () => { this.selected = null; this.app.update({ blocks: this.doc.blocks.map((x) => (x === b ? { ...b, hidden: true } : x)) }); this.app.notice(USER_SETTINGS.text.hid); },
+      split: () => this.split(b, from),
       merge: () => this.merge(b, here[at - 1]),
-      bold: () => this.wrap(b, area, "bold"),
-      ruby: () => this.wrap(b, area, "ruby"),
+      bold: () => this.wrap(b, from, to, "bold"),
+      ruby: () => this.wrap(b, from, to, "ruby"),
+      box: () => this.setBox(b, !b.box),
       recut: () => this.startDraw(b.id),
       "to-image": () => this.tableToImage(b),
-      "head-row": () => this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i ? r : r.map((c) => ({ ...c, h: !b.rows[0].every((x) => x.h) })))) }),
-      token: () => this.openToken(b, btn)
+      "head-row": () => this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i ? r : r.map((c) => ({ ...c, h: !b.rows[0].every((x) => x.h) })))) })
     };
-    acts[btn.dataset.act]?.();
+    acts[name]?.();
+    if (/^(up|down)$/.test(name)) this.listView.cardOf(b.id)?.focus({ preventScroll: true });
   }
-  split(b, area) {
-    const pos = Markup.safeCut(area.value, area.selectionStart);
-    const [a, z] = [area.value.slice(0, pos).trim(), area.value.slice(pos).trim()];
-    if (!a || !z) return;
+  need(kind) {
+    this.app.notice(USER_SETTINGS.text.needPick[kind]);
+  }
+  split(b, at) {
+    const pos = Markup.safeCut(b.text, at);
+    const [a, z] = [b.text.slice(0, pos).trim(), b.text.slice(pos).trim()];
+    if (!a || !z) { this.need("split"); return; }
     const id = this.app.nextId();
     this.app.update({ seq: this.doc.seq + 1, blocks: this.doc.blocks.flatMap((x) => (x === b ? [{ ...b, text: a }, { ...b, id, text: z, ref: undefined }] : [x])) });
   }
   merge(b, prev) {
     if (!prev || !/^(para|note|heading)$/.test(prev.type)) return;
-    this.app.update({ blocks: this.doc.blocks.filter((x) => x !== b).map((x) => (x === prev ? { ...prev, text: TextTool.join(prev.text, b.text), regions: [...prev.regions, ...b.regions] } : x)) });
+    this.selected = prev.id;
+    this.app.update({ blocks: this.doc.blocks.filter((x) => x !== b).map((x) => (x === prev ? { ...prev, text: TextTool.join(prev.text, b.text), regions: [...prev.regions, ...b.regions] } : x)) }, { id: prev.id });
   }
-  wrap(b, area, kind) {
-    let [from, to] = [area.selectionStart, area.selectionEnd];
-    if (from === to) return;
-    const s = area.value;
+  wrap(b, from, to, kind) {
+    const s = b.text;
     const picked = s.slice(from, to);
+    if (!picked) { this.need(kind); return; }
     let text;
+    let shift = 0;
+    let size = picked.length;
     if (kind === "ruby") {
-      if (/[《》｜*^]/.test(picked)) return;
+      if (/[《》｜*^]/.test(picked)) { this.need(kind); return; }
       const r = this.app.maker.tokens([{ t: picked }], this.doc.words).map((k) => k.r || k.s).join("");
-      text = `${s.slice(0, from)}｜${picked}《${r}》${s.slice(to)}`;
-    } else if (/^\*\*.*\*\*$/.test(picked)) text = s.slice(0, from) + picked.slice(2, -2) + s.slice(to);
-    else if (s.slice(from - 2, from) === "**" && s.slice(to, to + 2) === "**") text = s.slice(0, from - 2) + picked + s.slice(to + 2);
-    else if (/\*/.test(picked)) return;
-    else text = `${s.slice(0, from)}**${picked}**${s.slice(to)}`;
+      const made = `｜${picked}《${r}》`;
+      text = s.slice(0, from) + made + s.slice(to);
+      size = made.length;
+    } else if (/^\*\*.*\*\*$/.test(picked)) { text = s.slice(0, from) + picked.slice(2, -2) + s.slice(to); size -= 4; }
+    else if (s.slice(from - 2, from) === "**" && s.slice(to, to + 2) === "**") { text = s.slice(0, from - 2) + picked + s.slice(to + 2); shift = -2; }
+    else if (/\*/.test(picked)) { this.need(kind); return; }
+    else { text = `${s.slice(0, from)}**${picked}**${s.slice(to)}`; shift = 2; }
     this.app.updateBlock(b.id, { text });
+    const area = this.listView.cardOf(b.id)?.querySelector('textarea[name="text"]');
+    area?.focus({ preventScroll: true });
+    area?.setSelectionRange(from + shift, from + shift + size);
   }
   addText() {
     const id = this.app.nextId();
@@ -4519,15 +4794,14 @@ class Editor {
   // DRAG
   dragStart(e) {
     const card = e.target.closest?.(".card");
-    if (!card || !e.target.matches?.(".grip")) return;
+    if (!card || !e.target.matches?.(".card-head")) return;
     this.dragging = card.dataset.id;
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", card.dataset.id);
     e.dataTransfer.setDragImage(card, 10, 10);
   }
   dropPoint(e) {
-    const cards = [...this.listView.list.querySelectorAll(":scope > .card")];
-    return cards.find((c) => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; }) || null;
+    return this.listView.shownCards().find((c) => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; }) || null;
   }
   droppable() {
     return this.dragging && this.doc.blocks.find((b) => b.id === this.dragging)?.page === this.page;
@@ -4540,7 +4814,7 @@ class Editor {
     e.preventDefault();
     this.clearDrop();
     const c = this.dropPoint(e);
-    if (c) c.classList.add("drop-before"); else [...this.listView.list.querySelectorAll(":scope > .card")].pop()?.classList.add("drop-after");
+    if (c) c.classList.add("drop-before"); else this.listView.shownCards().pop()?.classList.add("drop-after");
   }
   dragDrop(e) {
     if (!this.droppable()) return;

@@ -17,14 +17,20 @@ class Editor {
     const on = (node, name, fn) => { node.addEventListener(name, fn); this.bindings.push([node, name, fn]); };
     on(UI.byId("btn-add-figure"), "click", () => this.startDraw(null));
     on(UI.byId("btn-add-text"), "click", () => this.addText());
-    on(UI.byId("show-readings"), "change", () => this.listView.render());
+    on(UI.byId("show-readings"), "change", () => { this.commit(); this.listView.refresh({ id: this.selected }); });
     const { layer } = this.pageView;
     on(layer, "pointerdown", (e) => this.pointerDown(e));
     on(layer, "pointermove", (e) => this.pointerMove(e));
     on(layer, "pointerup", (e) => this.pointerUp(e));
     const { list } = this.listView;
+    const tools = UI.byId("list-tools");
+    on(tools, "pointerdown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+    on(tools, "click", (e) => { const n = e.target.closest("button[data-act]"); if (n) this.act(n.dataset.act); });
+    on(UI.byId("tool-type"), "change", (e) => this.setType(e.target.value));
+    on(UI.byId("pane-list"), "keydown", (e) => this.onKey(e));
+    on(list, "pointerdown", (e) => { const n = e.target.closest(".shown"); if (n && e.button === 0 && e.pointerType !== "touch") { e.preventDefault(); this.write(n, e); } });
     on(list, "click", (e) => this.onClick(e));
-    on(list, "focusin", (e) => { const c = e.target.closest(".card"); if (c) this.select(c.dataset.id, "list"); });
+    on(list, "focusin", (e) => { if (e.target.matches(".shown")) this.write(e.target); });
     on(list, "change", (e) => this.onChange(e));
     on(list, "input", (e) => { if (e.target.matches("textarea")) Editor.fit(e.target); });
     on(list, "dragstart", (e) => this.dragStart(e));
@@ -53,6 +59,7 @@ class Editor {
   showPage(p) {
     if (!this.doc) return;
     const page = this.clamp(p);
+    this.commit();
     this.selected = null;
     this.endDraw();
     this.pageView.show(page);
@@ -90,45 +97,61 @@ class Editor {
     if (title) b.title = title;
     return b;
   }
+  static valueOf(b, { name, row, col }) {
+    return (name === "cell" ? b.rows?.[row]?.[col]?.t : b[name]) || "";
+  }
+  static paint(node, text) {
+    const t = USER_SETTINGS.text;
+    node.classList.toggle("empty", !text);
+    if (!text) { node.textContent = { text: t.emptyText, caption: t.noCaption }[node.dataset.name] || ""; return; }
+    node.replaceChildren(...Markup.parse(text).map((r) => {
+      let n = r.t;
+      if (r.r && !r.silent) { n = UI.el("ruby", "", r.t); n.append(UI.el("rt", "", r.r)); }
+      if (r.sup) n = UI.el("sup", "", r.t);
+      if (!r.b) return n;
+      const bold = UI.el("b");
+      bold.append(n);
+      return bold;
+    }));
+  }
+  static shown(b, at) {
+    const n = UI.el("div", "shown");
+    Object.assign(n.dataset, at);
+    n.tabIndex = 0;
+    Editor.paint(n, Editor.valueOf(b, at));
+    return n;
+  }
+  static typeOf(b) {
+    return b.type === "heading" ? `heading${b.level}` : b.type;
+  }
   card(b, no) {
     const t = USER_SETTINGS.text;
     const card = UI.el("article", "card");
     card.dataset.id = b.id;
     card.dataset.type = b.type;
+    card.tabIndex = -1;
     card.classList.toggle("on", b.id === this.selected);
-    card.classList.toggle("boxed", !!b.box);
     const head = UI.el("div", "card-head");
+    const kind = UI.el("span", "kind", b.role === "furniture" && b.hidden ? t.furniture : t.types[Editor.typeOf(b)]);
+    card.append(head);
     if (b.hidden) {
-      head.append(UI.el("span", "muted", b.role === "furniture" ? t.furniture : t.types[b.type === "heading" ? `heading${b.level}` : b.type]), UI.el("span", "peek", TextTool.shorten(Markup.plain(b.text || b.caption || b.inner || ""), 40)), Editor.button("show", "表示に戻す"));
-      card.append(head);
+      card.dataset.hidden = "";
+      head.append(kind, UI.el("span", "peek", TextTool.shorten(Markup.plain(b.text || b.caption || b.inner || ""), 40)), Editor.button("show", "表示に戻す"));
       return card;
     }
-    const grip = UI.el("span", "grip", String(no));
-    grip.draggable = true;
-    grip.title = "ドラッグで順番を変える";
-    const type = UI.el("select");
-    type.name = "type";
-    type.setAttribute("aria-label", "種類");
-    const kinds = b.type === "table" ? ["table"] : b.type === "figure" ? ["figure"] : ["heading1", "heading2", "heading3", "para", "note"];
-    for (const k of kinds) { const o = UI.el("option", "", t.types[k]); o.value = k; type.append(o); }
-    type.value = b.type === "heading" ? `heading${b.level}` : b.type;
-    const boxLabel = UI.el("label", "check");
-    const box = UI.el("input");
-    box.type = "checkbox";
-    box.name = "box";
-    box.checked = !!b.box;
-    boxLabel.append(box, t.boxOn);
-    head.append(grip, type, boxLabel, UI.el("span", "space"), Editor.button("up", "↑", "上へ"), Editor.button("down", "↓", "下へ"), Editor.button("hide", "隠す", "出力しない"));
-    card.append(head);
+    head.draggable = true;
+    head.title = t.dragHint;
+    head.append(UI.el("span", "badge", String(no)), kind, UI.el("span", "spacer"));
+    if (b.type === "figure" && !b.alt) head.append(UI.el("span", "chip", t.altShort));
+    const grip = UI.el("span", "grip");
+    grip.setAttribute("aria-hidden", "true");
+    head.append(grip);
+    const readings = UI.byId("show-readings").checked;
+    card.classList.toggle("reading", readings);
     if (b.type === "figure") this.figureBody(card, b);
     else if (b.type === "table") this.tableBody(card, b);
-    else {
-      card.append(Editor.area("text", b.text, "文章"));
-      const tools = UI.el("div", "tools");
-      tools.append(Editor.button("split", "カーソルの位置で分ける"), Editor.button("merge", "前の文章とつなぐ"), Editor.button("bold", "太字", "選んだ文字を太字にする、または太字をやめる"), Editor.button("ruby", "ルビ", "選んだ漢字にルビを付ける"));
-      card.append(tools);
-    }
-    if (UI.byId("show-readings").checked) card.append(this.readings(b));
+    else card.append(Editor.shown(b, { name: "text" }), Editor.area("text", b.text, "文章"), UI.el("p", "legend muted", t.legend));
+    if (readings) card.append(this.readings(b));
     return card;
   }
   figureBody(card, b) {
@@ -139,17 +162,12 @@ class Editor {
       img.alt = "";
       card.append(img);
     }
-    card.append(Editor.field("説明文（キャプション）", Editor.area("caption", b.caption, "説明文")), Editor.field("代替テキスト（読み上げで伝える図の内容）", Editor.area("alt", b.alt, "代替テキスト")));
+    card.append(Editor.shown(b, { name: "caption" }), Editor.field("説明文（キャプション）", Editor.area("caption", b.caption, "説明文")), Editor.field("代替テキスト（読み上げで伝える図の内容）", Editor.area("alt", b.alt, "代替テキスト")));
     if (!b.alt) card.append(UI.el("p", "warn", USER_SETTINGS.text.missingAlt));
-    if (b.inner) card.append(UI.el("p", "muted selectable", USER_SETTINGS.text.innerText + b.inner));
-    const tools = UI.el("div", "tools");
-    const recut = Editor.button("recut", "範囲を選び直す");
-    recut.disabled = !this.app.pdfData;
-    tools.append(recut);
-    card.append(tools);
+    if (b.inner) card.append(UI.el("p", "inner muted selectable", USER_SETTINGS.text.innerText + b.inner));
   }
   tableBody(card, b) {
-    card.append(Editor.field("説明文（キャプション）", Editor.area("caption", b.caption, "説明文")));
+    card.append(Editor.shown(b, { name: "caption" }), Editor.field("説明文（キャプション）", Editor.area("caption", b.caption, "説明文")));
     const wrap = UI.el("div", "table-wrap");
     const table = UI.el("table");
     b.rows.forEach((r, i) => {
@@ -161,17 +179,48 @@ class Editor {
         const a = Editor.area("cell", c.t, `${i + 1}行目 ${k + 1}番目`);
         a.dataset.row = i;
         a.dataset.col = k;
-        td.append(a);
+        td.append(Editor.shown(b, { name: "cell", row: i, col: k }), a);
         tr.append(td);
       });
       table.append(tr);
     });
     wrap.append(table);
-    const tools = UI.el("div", "tools");
-    const img = Editor.button("to-image", "表を図（画像）に変える");
-    img.disabled = !this.app.pdfData;
-    tools.append(img, Editor.button("head-row", "1行目の見出しを切り替える"));
-    card.append(wrap, tools);
+    card.append(wrap);
+  }
+  // TOOLS
+  get block() {
+    return this.doc?.blocks.find((b) => b.id === this.selected);
+  }
+  neighbors(b) {
+    const here = this.blocksOn(b.page).filter((x) => !x.hidden);
+    return { here, at: here.indexOf(b) };
+  }
+  renderTools() {
+    const t = USER_SETTINGS.text;
+    const b = this.block;
+    const live = b && !b.hidden ? b : null;
+    const bar = UI.byId("list-tools");
+    const type = UI.byId("tool-type");
+    const no = UI.byId("tool-no");
+    const { here, at } = live ? this.neighbors(live) : { here: [], at: -1 };
+    const kind = !live || /^(para|note|heading)$/.test(live.type) ? "text" : live.type;
+    no.hidden = type.hidden = !live;
+    UI.byId("tool-hint").hidden = !!live;
+    UI.byId("tool-hint").textContent = b?.hidden ? t.hiddenHint : t.pickHint;
+    for (const n of bar.querySelectorAll("[data-for]")) n.hidden = n.dataset.for !== kind;
+    for (const n of bar.querySelectorAll("button")) n.disabled = !live;
+    const box = bar.querySelector('[data-act="box"]');
+    box.textContent = live?.box ? t.boxOut : t.boxIn;
+    box.setAttribute("aria-pressed", String(!!live?.box));
+    if (!live) return;
+    no.textContent = at + 1;
+    no.dataset.type = live.type;
+    const kinds = kind === "text" ? ["heading1", "heading2", "heading3", "para", "note"] : [kind];
+    type.replaceChildren(...kinds.map((k) => { const o = UI.el("option", "", t.types[k]); o.value = k; return o; }));
+    type.value = Editor.typeOf(live);
+    type.disabled = kinds.length < 2;
+    const off = { up: at === 0, down: at === here.length - 1, merge: !/^(para|note|heading)$/.test(here[at - 1]?.type), recut: !this.app.pdfData, "to-image": !this.app.pdfData };
+    for (const [k, v] of Object.entries(off)) if (v) bar.querySelector(`[data-act="${k}"]`).disabled = true;
   }
   readings(b) {
     const box = UI.el("div", "tokens");
@@ -204,23 +253,68 @@ class Editor {
   }
   select(id, from) {
     if (this.selected === id && from !== "page") return;
+    this.commit();
     this.selected = id;
-    if (from === "page") this.listView.reveal(id);
     this.listView.mark(id);
+    if (from === "page") this.listView.reveal(id);
+    this.renderTools();
     this.pageView.mark(id);
     if (from !== "page") this.pageView.reveal();
   }
   // CHANGES
   onChange(e) {
-    const card = e.target.closest(".card");
-    const b = this.doc.blocks.find((x) => x.id === card?.dataset.id);
-    if (!b) return;
-    const v = e.target.value;
-    const { name } = e.target;
-    if (name === "text" || name === "caption" || name === "alt") this.app.updateBlock(b.id, { [name]: v.replace(/\r?\n/g, "") }, name !== "alt");
-    else if (name === "cell") this.setCell(b, Number(e.target.dataset.row), Number(e.target.dataset.col), v.replace(/\r?\n/g, ""));
-    else if (name === "type") this.app.updateBlock(b.id, /^heading/.test(v) ? { type: "heading", level: Number(v.slice(-1)) } : { type: v });
-    else if (name === "box") this.setBox(b, e.target.checked);
+    this.keep(e.target);
+  }
+  dirty(area) {
+    const b = this.doc?.blocks.find((x) => x.id === area.closest(".card")?.dataset.id);
+    return !!b && area.value.replace(/\r?\n/g, "") !== Editor.valueOf(b, { ...area.dataset, name: area.name });
+  }
+  keep(area) {
+    if (!area.name || !this.dirty(area)) return;
+    const { name, value } = area;
+    const b = this.doc.blocks.find((x) => x.id === area.closest(".card").dataset.id);
+    const v = value.replace(/\r?\n/g, "");
+    if (name === "cell") this.setCell(b, Number(area.dataset.row), Number(area.dataset.col), v); else this.app.updateBlock(b.id, { [name]: v }, true);
+  }
+  commit() {
+    if (this.selected && this.doc) this.listView.cardOf(this.selected)?.querySelectorAll("textarea").forEach((a) => this.keep(a));
+  }
+  setType(v) {
+    const id = this.selected;
+    this.commit();
+    this.app.updateBlock(id, /^heading/.test(v) ? { type: "heading", level: Number(v.slice(-1)) } : { type: v });
+  }
+  write(node, e) {
+    const { id } = node.closest(".card").dataset;
+    const { name, row, col } = node.dataset;
+    const n = e ? Editor.offsetAt(node, e) : 0;
+    this.select(id, "list");
+    const at = row === undefined ? "" : `[data-row="${row}"][data-col="${col}"]`;
+    const area = this.listView.cardOf(id)?.querySelector(`textarea[name="${name}"]${at}`);
+    if (!area) return;
+    const pos = Markup.rawAt(area.value, n);
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(pos, pos);
+  }
+  static offsetAt(node, e) {
+    const doc = node.ownerDocument;
+    const hit = doc.caretPositionFromPoint?.(e.clientX, e.clientY);
+    const range = hit ? { startContainer: hit.offsetNode, startOffset: hit.offset } : doc.caretRangeFromPoint?.(e.clientX, e.clientY);
+    if (!range || node.classList.contains("empty")) return 0;
+    let n = 0;
+    const walk = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const t = walk.currentNode;
+      const reading = !!t.parentElement.closest("rt");
+      if (t === range.startContainer) return n + (reading ? 0 : range.startOffset);
+      if (!reading) n += t.data.length;
+    }
+    return n;
+  }
+  onKey(e) {
+    const act = e.altKey && !e.ctrlKey ? { ArrowUp: "up", ArrowDown: "down" }[e.key] : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" ? "bold" : null;
+    if (act && this.block) { e.preventDefault(); if (!UI.byId("list-tools").querySelector(`[data-act="${act}"]`).disabled) this.act(act); }
+    if (e.key === "Escape" && !this.drawing && this.selected && !e.isComposing) this.select(null, "list");
   }
   setCell(b, row, col, t) {
     this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i === row ? r.map((c, k) => (k === col ? { ...c, t } : c)) : r)) }, true);
@@ -252,53 +346,72 @@ class Editor {
     const btn = e.target.closest("button[data-act]");
     const card = e.target.closest(".card");
     if (!card) return;
-    if (!btn) { this.select(card.dataset.id, "list"); return; }
     const b = this.doc.blocks.find((x) => x.id === card.dataset.id);
-    const here = this.blocksOn(b.page).filter((x) => !x.hidden);
-    const at = here.indexOf(b);
-    const area = card.querySelector('textarea[name="text"]');
+    if (btn?.dataset.act === "token") this.openToken(b, btn);
+    else if (btn?.dataset.act === "show") { this.selected = b.id; this.app.updateBlock(b.id, { hidden: undefined, role: undefined }); }
+    else if (e.target.closest(".shown") && !card.classList.contains("on")) this.write(e.target.closest(".shown"), e);
+    else this.select(card.dataset.id, "list");
+  }
+  act(name) {
+    const area = this.listView.cardOf(this.selected)?.querySelector('textarea[name="text"]');
+    const from = area?.selectionStart;
+    const to = area?.selectionEnd;
+    this.commit();
+    const b = this.block;
+    if (!b) return;
+    const { here, at } = this.neighbors(b);
     const acts = {
       up: () => { if (at > 0) this.moveBlock(b.id, here[at - 1].id); },
       down: () => { if (at < here.length - 1) this.moveBlock(b.id, here[at + 2]?.id); },
-      hide: () => this.app.updateBlock(b.id, { hidden: true }),
-      show: () => this.app.updateBlock(b.id, { hidden: undefined, role: undefined }),
-      split: () => this.split(b, area),
+      hide: () => { this.selected = null; this.app.update({ blocks: this.doc.blocks.map((x) => (x === b ? { ...b, hidden: true } : x)) }); this.app.notice(USER_SETTINGS.text.hid); },
+      split: () => this.split(b, from),
       merge: () => this.merge(b, here[at - 1]),
-      bold: () => this.wrap(b, area, "bold"),
-      ruby: () => this.wrap(b, area, "ruby"),
+      bold: () => this.wrap(b, from, to, "bold"),
+      ruby: () => this.wrap(b, from, to, "ruby"),
+      box: () => this.setBox(b, !b.box),
       recut: () => this.startDraw(b.id),
       "to-image": () => this.tableToImage(b),
-      "head-row": () => this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i ? r : r.map((c) => ({ ...c, h: !b.rows[0].every((x) => x.h) })))) }),
-      token: () => this.openToken(b, btn)
+      "head-row": () => this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i ? r : r.map((c) => ({ ...c, h: !b.rows[0].every((x) => x.h) })))) })
     };
-    acts[btn.dataset.act]?.();
+    acts[name]?.();
+    if (/^(up|down)$/.test(name)) this.listView.cardOf(b.id)?.focus({ preventScroll: true });
   }
-  split(b, area) {
-    const pos = Markup.safeCut(area.value, area.selectionStart);
-    const [a, z] = [area.value.slice(0, pos).trim(), area.value.slice(pos).trim()];
-    if (!a || !z) return;
+  need(kind) {
+    this.app.notice(USER_SETTINGS.text.needPick[kind]);
+  }
+  split(b, at) {
+    const pos = Markup.safeCut(b.text, at);
+    const [a, z] = [b.text.slice(0, pos).trim(), b.text.slice(pos).trim()];
+    if (!a || !z) { this.need("split"); return; }
     const id = this.app.nextId();
     this.app.update({ seq: this.doc.seq + 1, blocks: this.doc.blocks.flatMap((x) => (x === b ? [{ ...b, text: a }, { ...b, id, text: z, ref: undefined }] : [x])) });
   }
   merge(b, prev) {
     if (!prev || !/^(para|note|heading)$/.test(prev.type)) return;
-    this.app.update({ blocks: this.doc.blocks.filter((x) => x !== b).map((x) => (x === prev ? { ...prev, text: TextTool.join(prev.text, b.text), regions: [...prev.regions, ...b.regions] } : x)) });
+    this.selected = prev.id;
+    this.app.update({ blocks: this.doc.blocks.filter((x) => x !== b).map((x) => (x === prev ? { ...prev, text: TextTool.join(prev.text, b.text), regions: [...prev.regions, ...b.regions] } : x)) }, { id: prev.id });
   }
-  wrap(b, area, kind) {
-    let [from, to] = [area.selectionStart, area.selectionEnd];
-    if (from === to) return;
-    const s = area.value;
+  wrap(b, from, to, kind) {
+    const s = b.text;
     const picked = s.slice(from, to);
+    if (!picked) { this.need(kind); return; }
     let text;
+    let shift = 0;
+    let size = picked.length;
     if (kind === "ruby") {
-      if (/[《》｜*^]/.test(picked)) return;
+      if (/[《》｜*^]/.test(picked)) { this.need(kind); return; }
       const r = this.app.maker.tokens([{ t: picked }], this.doc.words).map((k) => k.r || k.s).join("");
-      text = `${s.slice(0, from)}｜${picked}《${r}》${s.slice(to)}`;
-    } else if (/^\*\*.*\*\*$/.test(picked)) text = s.slice(0, from) + picked.slice(2, -2) + s.slice(to);
-    else if (s.slice(from - 2, from) === "**" && s.slice(to, to + 2) === "**") text = s.slice(0, from - 2) + picked + s.slice(to + 2);
-    else if (/\*/.test(picked)) return;
-    else text = `${s.slice(0, from)}**${picked}**${s.slice(to)}`;
+      const made = `｜${picked}《${r}》`;
+      text = s.slice(0, from) + made + s.slice(to);
+      size = made.length;
+    } else if (/^\*\*.*\*\*$/.test(picked)) { text = s.slice(0, from) + picked.slice(2, -2) + s.slice(to); size -= 4; }
+    else if (s.slice(from - 2, from) === "**" && s.slice(to, to + 2) === "**") { text = s.slice(0, from - 2) + picked + s.slice(to + 2); shift = -2; }
+    else if (/\*/.test(picked)) { this.need(kind); return; }
+    else { text = `${s.slice(0, from)}**${picked}**${s.slice(to)}`; shift = 2; }
     this.app.updateBlock(b.id, { text });
+    const area = this.listView.cardOf(b.id)?.querySelector('textarea[name="text"]');
+    area?.focus({ preventScroll: true });
+    area?.setSelectionRange(from + shift, from + shift + size);
   }
   addText() {
     const id = this.app.nextId();
@@ -337,15 +450,14 @@ class Editor {
   // DRAG
   dragStart(e) {
     const card = e.target.closest?.(".card");
-    if (!card || !e.target.matches?.(".grip")) return;
+    if (!card || !e.target.matches?.(".card-head")) return;
     this.dragging = card.dataset.id;
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", card.dataset.id);
     e.dataTransfer.setDragImage(card, 10, 10);
   }
   dropPoint(e) {
-    const cards = [...this.listView.list.querySelectorAll(":scope > .card")];
-    return cards.find((c) => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; }) || null;
+    return this.listView.shownCards().find((c) => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; }) || null;
   }
   droppable() {
     return this.dragging && this.doc.blocks.find((b) => b.id === this.dragging)?.page === this.page;
@@ -358,7 +470,7 @@ class Editor {
     e.preventDefault();
     this.clearDrop();
     const c = this.dropPoint(e);
-    if (c) c.classList.add("drop-before"); else [...this.listView.list.querySelectorAll(":scope > .card")].pop()?.classList.add("drop-after");
+    if (c) c.classList.add("drop-before"); else this.listView.shownCards().pop()?.classList.add("drop-after");
   }
   dragDrop(e) {
     if (!this.droppable()) return;
