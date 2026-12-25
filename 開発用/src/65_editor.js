@@ -30,14 +30,15 @@ class Editor {
     on(UI.byId("pane-list"), "keydown", (e) => this.onKey(e));
     on(list, "pointerdown", (e) => { const n = e.target.closest(".shown"); if (n && e.button === 0 && e.pointerType !== "touch") { e.preventDefault(); this.write(n, e); } });
     on(list, "click", (e) => this.onClick(e));
-    on(list, "focusin", (e) => { if (e.target.matches(".shown")) this.write(e.target); });
+    on(list, "focusin", (e) => { if (e.target.matches("textarea")) this.select(e.target.closest(".card").dataset.id, "list"); });
+    for (const area of [document, UI.byId("pane-list"), UI.byId("pane-page")]) {
+      on(area, "pointerdown", (e) => { this.pressed = e.target; });
+      on(area, "click", (e) => { if (Editor.outside(e.target) && Editor.outside(this.pressed)) this.select(null, "list"); });
+    }
     on(list, "change", (e) => this.onChange(e));
-    on(list, "input", (e) => { if (e.target.matches("textarea")) Editor.fit(e.target); });
-    on(list, "dragstart", (e) => this.dragStart(e));
-    on(list, "dragover", (e) => this.dragOver(e));
-    on(list, "drop", (e) => this.dragDrop(e));
-    on(list, "dragend", () => this.dragEnd());
-    on(document, "keydown", (e) => { if (e.key === "Escape" && this.drawing) this.endDraw(); });
+    on(list, "input", (e) => { if (e.target.matches("textarea")) this.typing(e.target); });
+    this.sorter = new CardSorter(this);
+    on(document, "keydown", (e) => { if (e.key === "Escape") this.escape(); });
     on(UI.byId("token-form"), "submit", (e) => this.saveToken(e));
   }
   get doc() {
@@ -50,6 +51,13 @@ class Editor {
     this.pageView.setZoom(1);
     this.showPage(this.doc.blocks.find((b) => !b.hidden)?.page || 0);
   }
+  escape() {
+    if (this.drawing) this.endDraw();
+    this.sorter.cancel();
+  }
+  static outside(node) {
+    return !node?.closest(".card, .splitter, #page-layer, #list-tools, dialog, button, a, input, select, label, summary");
+  }
   gather() {
     for (const p of this.pops) p.close();
   }
@@ -60,6 +68,7 @@ class Editor {
     if (!this.doc) return;
     const page = this.clamp(p);
     this.commit();
+    this.sorter.cancel();
     this.selected = null;
     this.endDraw();
     this.pageView.show(page);
@@ -85,8 +94,20 @@ class Editor {
     a.setAttribute("aria-label", label);
     return a;
   }
+  typing(area) {
+    Editor.fit(area);
+    const shown = area.parentElement.querySelector(".shown");
+    if (shown) Editor.paint(shown, area.value.replace(/\r?\n/g, ""));
+  }
+  static pair(b, at, label) {
+    const n = UI.el("div", "pair");
+    const area = Editor.area(at.name, Editor.valueOf(b, at), label);
+    if (at.name === "cell") Object.assign(area.dataset, { row: at.row, col: at.col });
+    n.append(area, Editor.shown(b, at));
+    return n;
+  }
   static field(label, node) {
-    const l = UI.el("label", "field");
+    const l = UI.el("div", "field");
     l.append(UI.el("span", "", label), node);
     return l;
   }
@@ -101,9 +122,7 @@ class Editor {
     return (name === "cell" ? b.rows?.[row]?.[col]?.t : b[name]) || "";
   }
   static paint(node, text) {
-    const t = USER_SETTINGS.text;
-    node.classList.toggle("empty", !text);
-    if (!text) { node.textContent = { text: t.emptyText, caption: t.noCaption }[node.dataset.name] || ""; return; }
+    node.classList.toggle("same", !text || Markup.plain(text) === text);
     node.replaceChildren(...Markup.parse(text).map((r) => {
       let n = r.t;
       if (r.r && !r.silent) { n = UI.el("ruby", "", r.t); n.append(UI.el("rt", "", r.r)); }
@@ -117,7 +136,6 @@ class Editor {
   static shown(b, at) {
     const n = UI.el("div", "shown");
     Object.assign(n.dataset, at);
-    n.tabIndex = 0;
     Editor.paint(n, Editor.valueOf(b, at));
     return n;
   }
@@ -139,7 +157,6 @@ class Editor {
       head.append(kind, UI.el("span", "peek", TextTool.shorten(Markup.plain(b.text || b.caption || b.inner || ""), 40)), Editor.button("show", "表示に戻す"));
       return card;
     }
-    head.draggable = true;
     head.title = t.dragHint;
     head.append(UI.el("span", "badge", String(no)), kind, UI.el("span", "spacer"));
     if (b.type === "figure" && !b.alt) head.append(UI.el("span", "chip", t.altShort));
@@ -150,7 +167,7 @@ class Editor {
     card.classList.toggle("reading", readings);
     if (b.type === "figure") this.figureBody(card, b);
     else if (b.type === "table") this.tableBody(card, b);
-    else card.append(Editor.shown(b, { name: "text" }), Editor.area("text", b.text, "文章"), UI.el("p", "legend muted", t.legend));
+    else card.append(Editor.pair(b, { name: "text" }, "文章"));
     if (readings) card.append(this.readings(b));
     return card;
   }
@@ -162,12 +179,16 @@ class Editor {
       img.alt = "";
       card.append(img);
     }
-    card.append(Editor.shown(b, { name: "caption" }), Editor.field("説明文（キャプション）", Editor.area("caption", b.caption, "説明文")), Editor.field("代替テキスト（読み上げで伝える図の内容）", Editor.area("alt", b.alt, "代替テキスト")));
-    if (!b.alt) card.append(UI.el("p", "warn", USER_SETTINGS.text.missingAlt));
-    if (b.inner) card.append(UI.el("p", "inner muted selectable", USER_SETTINGS.text.innerText + b.inner));
+    const alt = Editor.area("alt", b.alt, "代替テキスト");
+    alt.placeholder = USER_SETTINGS.text.altHint;
+    card.append(Editor.field("説明文（キャプション）", Editor.pair(b, { name: "caption" }, "説明文")), Editor.field("代替テキスト（読み上げで伝える図の内容）", alt));
+    if (!b.inner) return;
+    const inner = UI.el("details", "inner muted");
+    inner.append(UI.el("summary", "", USER_SETTINGS.text.innerText), UI.el("p", "selectable", b.inner));
+    card.append(inner);
   }
   tableBody(card, b) {
-    card.append(Editor.shown(b, { name: "caption" }), Editor.field("説明文（キャプション）", Editor.area("caption", b.caption, "説明文")));
+    card.append(Editor.field("説明文（キャプション）", Editor.pair(b, { name: "caption" }, "説明文")));
     const wrap = UI.el("div", "table-wrap");
     const table = UI.el("table");
     b.rows.forEach((r, i) => {
@@ -176,10 +197,7 @@ class Editor {
         const td = UI.el(c.h ? "th" : "td");
         td.colSpan = c.cs;
         td.rowSpan = c.rs;
-        const a = Editor.area("cell", c.t, `${i + 1}行目 ${k + 1}番目`);
-        a.dataset.row = i;
-        a.dataset.col = k;
-        td.append(Editor.shown(b, { name: "cell", row: i, col: k }), a);
+        td.append(Editor.pair(b, { name: "cell", row: i, col: k }, `${i + 1}行目 ${k + 1}番目`));
         tr.append(td);
       });
       table.append(tr);
@@ -204,16 +222,14 @@ class Editor {
     const no = UI.byId("tool-no");
     const { here, at } = live ? this.neighbors(live) : { here: [], at: -1 };
     const kind = !live || /^(para|note|heading)$/.test(live.type) ? "text" : live.type;
-    no.hidden = type.hidden = !live;
-    UI.byId("tool-hint").hidden = !!live;
-    UI.byId("tool-hint").textContent = b?.hidden ? t.hiddenHint : t.pickHint;
     for (const n of bar.querySelectorAll("[data-for]")) n.hidden = n.dataset.for !== kind;
     for (const n of bar.querySelectorAll("button")) n.disabled = !live;
     const box = bar.querySelector('[data-act="box"]');
     box.textContent = live?.box ? t.boxOut : t.boxIn;
     box.setAttribute("aria-pressed", String(!!live?.box));
-    if (!live) return;
-    no.textContent = at + 1;
+    no.textContent = live ? at + 1 : "–";
+    type.disabled = !live;
+    if (!live) { type.replaceChildren(UI.el("option", "", b ? t.hiddenPicked : t.unpicked)); return; }
     no.dataset.type = live.type;
     const kinds = kind === "text" ? ["heading1", "heading2", "heading3", "para", "note"] : [kind];
     type.replaceChildren(...kinds.map((k) => { const o = UI.el("option", "", t.types[k]); o.value = k; return o; }));
@@ -300,7 +316,7 @@ class Editor {
     const doc = node.ownerDocument;
     const hit = doc.caretPositionFromPoint?.(e.clientX, e.clientY);
     const range = hit ? { startContainer: hit.offsetNode, startOffset: hit.offset } : doc.caretRangeFromPoint?.(e.clientX, e.clientY);
-    if (!range || node.classList.contains("empty")) return 0;
+    if (!range) return 0;
     let n = 0;
     const walk = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
@@ -314,7 +330,7 @@ class Editor {
   onKey(e) {
     const act = e.altKey && !e.ctrlKey ? { ArrowUp: "up", ArrowDown: "down" }[e.key] : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" ? "bold" : null;
     if (act && this.block) { e.preventDefault(); if (!UI.byId("list-tools").querySelector(`[data-act="${act}"]`).disabled) this.act(act); }
-    if (e.key === "Escape" && !this.drawing && this.selected && !e.isComposing) this.select(null, "list");
+    if (e.key === "Escape" && !this.drawing && !this.sorter.id && this.selected && !e.isComposing) this.select(null, "list");
   }
   setCell(b, row, col, t) {
     this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i === row ? r.map((c, k) => (k === col ? { ...c, t } : c)) : r)) }, true);
@@ -337,10 +353,13 @@ class Editor {
     const from = list.findIndex((b) => b.id === id);
     const [b] = list.splice(from, 1);
     const at = beforeId ? list.findIndex((x) => x.id === beforeId) : list.reduce((n, x, i) => (x.page === b.page && !x.hidden ? i + 1 : n), 0);
-    const near = [list[at - 1], list[at]];
-    const box = near[0]?.box && near[0].box === near[1]?.box ? near[0].box : b.box && near.some((x) => x?.box === b.box) ? b.box : undefined;
-    list.splice(at, 0, { ...b, box });
+    const near = (x) => x.page === b.page && !x.hidden;
+    list.splice(at, 0, { ...b, box: Editor.boxBetween(b, list.slice(0, at).findLast(near), list.slice(at).find(near)) });
     this.app.update({ blocks: list }, { id });
+  }
+  static boxBetween(b, prev, next) {
+    if (prev?.box && prev.box === next?.box) return prev.box;
+    return b.box && (prev?.box === b.box || next?.box === b.box) ? b.box : undefined;
   }
   onClick(e) {
     const btn = e.target.closest("button[data-act]");
@@ -349,7 +368,6 @@ class Editor {
     const b = this.doc.blocks.find((x) => x.id === card.dataset.id);
     if (btn?.dataset.act === "token") this.openToken(b, btn);
     else if (btn?.dataset.act === "show") { this.selected = b.id; this.app.updateBlock(b.id, { hidden: undefined, role: undefined }); }
-    else if (e.target.closest(".shown") && !card.classList.contains("on")) this.write(e.target.closest(".shown"), e);
     else this.select(card.dataset.id, "list");
   }
   act(name) {
@@ -447,43 +465,6 @@ class Editor {
     if (k.field === "cell") this.setCell(b, Number(k.row), Number(k.col), set(b.rows[k.row][k.col].t));
     else this.app.updateBlock(b.id, { [k.field]: set(b[k.field]) });
   }
-  // DRAG
-  dragStart(e) {
-    const card = e.target.closest?.(".card");
-    if (!card || !e.target.matches?.(".card-head")) return;
-    this.dragging = card.dataset.id;
-    e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", card.dataset.id);
-    e.dataTransfer.setDragImage(card, 10, 10);
-  }
-  dropPoint(e) {
-    return this.listView.shownCards().find((c) => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; }) || null;
-  }
-  droppable() {
-    return this.dragging && this.doc.blocks.find((b) => b.id === this.dragging)?.page === this.page;
-  }
-  clearDrop() {
-    this.listView.list.querySelectorAll(".drop-before, .drop-after").forEach((n) => n.classList.remove("drop-before", "drop-after"));
-  }
-  dragOver(e) {
-    if (!this.droppable()) return;
-    e.preventDefault();
-    this.clearDrop();
-    const c = this.dropPoint(e);
-    if (c) c.classList.add("drop-before"); else this.listView.shownCards().pop()?.classList.add("drop-after");
-  }
-  dragDrop(e) {
-    if (!this.droppable()) return;
-    e.preventDefault();
-    const before = this.dropPoint(e)?.dataset.id;
-    const id = this.dragging;
-    this.dragEnd();
-    if (before !== id) this.moveBlock(id, before);
-  }
-  dragEnd() {
-    this.dragging = null;
-    this.clearDrop();
-  }
   // REGION
   startDraw(id) {
     const t = USER_SETTINGS.text;
@@ -508,7 +489,7 @@ class Editor {
     if (!this.drawing) {
       const hits = [...layer.querySelectorAll(".region")].filter((n) => { const r = n.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
       const top = hits.sort((a, b) => a.offsetWidth * a.offsetHeight - b.offsetWidth * b.offsetHeight)[0];
-      if (top) { this.select(top.dataset.id, "page"); this.app.output.follow(top.dataset.id); }
+      if (top) { this.select(top.dataset.id, "page"); this.app.output.follow(top.dataset.id); } else this.select(null, "list");
       return;
     }
     e.preventDefault();
@@ -551,6 +532,7 @@ class Editor {
     this.app.updateBlock(b.id, { type: "figure", asset, rows: undefined, inner: b.rows.flat().map((c) => Markup.plain(c.t)).filter(Boolean).join(" ") });
   }
   destroy() {
+    this.sorter.destroy();
     this.splitter.destroy();
     for (const x of [...this.pops, this.pageView, this.listView]) x.destroy();
     for (const [node, name, fn] of this.bindings) node.removeEventListener(name, fn);

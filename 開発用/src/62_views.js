@@ -84,7 +84,7 @@ class PopOut {
     this.win = win;
     UI.docs.add(doc);
     app.listen(doc);
-    doc.addEventListener("keydown", (e) => { if (e.key === "Escape") this.editor.endDraw(); });
+    doc.addEventListener("keydown", (e) => { if (e.key === "Escape") this.editor.escape(); });
     win.addEventListener("pagehide", this.leave);
     this.render();
   }
@@ -289,6 +289,131 @@ class PageView {
   }
 }
 
+// ===== CARD SORTER =====
+class CardSorter {
+  constructor(editor) {
+    this.editor = editor;
+    this.view = editor.listView;
+    this.list = this.view.list;
+    this.bindings = [];
+    const on = (name, fn, capture) => { this.list.addEventListener(name, fn, capture); this.bindings.push([name, fn, capture]); };
+    on("pointerdown", (e) => this.press(e));
+    on("pointermove", (e) => this.move(e));
+    on("pointerup", () => this.drop());
+    on("pointercancel", () => this.cancel());
+    on("click", (e) => { if (this.moved) { e.stopPropagation(); this.moved = false; } }, true);
+  }
+  static slide(node, from) {
+    const ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : USER_SETTINGS.drag.slideMs;
+    if (from && ms) node.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: ms, easing: "cubic-bezier(.2, .8, .2, 1)" });
+  }
+  press(e) {
+    this.moved = false;
+    const head = e.target.closest(".card:not([data-hidden]) .card-head");
+    if (!head || e.button !== 0 || this.id || (e.pointerType === "touch" && !e.target.closest(".grip"))) return;
+    this.ready = { id: head.closest(".card").dataset.id, y: e.clientY, pointer: e.pointerId };
+  }
+  move(e) {
+    if (this.ready && Math.abs(e.clientY - this.ready.y) >= USER_SETTINGS.drag.start) this.lift();
+    if (!this.id || this.dropping) return;
+    e.preventDefault();
+    this.y = e.clientY;
+    this.follow();
+  }
+  lift() {
+    const { id, y, pointer } = this.ready;
+    this.ready = null;
+    this.editor.commit();
+    const card = this.view.cardOf(id);
+    if (!card) return;
+    this.id = id;
+    this.card = card;
+    this.moved = true;
+    this.grab = y - card.getBoundingClientRect().top;
+    this.list.setPointerCapture(pointer);
+    this.list.classList.add("sorting");
+    card.classList.add("lifted");
+    this.start = this.order().join();
+    this.win = this.list.ownerDocument.defaultView;
+    this.y = y;
+    this.win.requestAnimationFrame(() => this.scroll());
+  }
+  order() {
+    return this.view.shownCards().map((c) => c.dataset.id);
+  }
+  scroll() {
+    if (!this.id || this.dropping) return;
+    const { edge, speed } = USER_SETTINGS.drag;
+    const r = this.view.pane.getBoundingClientRect();
+    const near = this.y < r.top + edge ? (this.y - r.top - edge) / edge : this.y > r.bottom - edge ? (this.y - r.bottom + edge) / edge : 0;
+    if (near) {
+      const was = this.view.pane.scrollTop;
+      this.view.pane.scrollTop += Math.max(-1, Math.min(1, near)) * speed;
+      if (this.view.pane.scrollTop !== was) this.follow();
+    }
+    this.win.requestAnimationFrame(() => this.scroll());
+  }
+  follow() {
+    const { card, list } = this;
+    const top = this.y - this.grab - list.getBoundingClientRect().top;
+    const cards = this.view.shownCards();
+    const at = cards.indexOf(card);
+    const room = card.offsetHeight + parseFloat(getComputedStyle(list).rowGap);
+    const others = cards.filter((c) => c !== card);
+    const to = others.filter((c, i) => c.offsetTop - (i >= at ? room : 0) + c.offsetHeight / 2 < top).length;
+    if (to !== at) this.place(others, to);
+    card.style.transform = `translateY(${top - card.offsetTop}px)`;
+  }
+  place(others, to) {
+    const { card, list } = this;
+    const blocks = new Map(this.editor.doc.blocks.map((b) => [b.id, b]));
+    const [prev, next] = [others[to - 1], others[to]];
+    const box = Editor.boxBetween(blocks.get(this.id), blocks.get(prev?.dataset.id), blocks.get(next?.dataset.id));
+    const groupOf = (c) => c?.closest(".box-group");
+    const seen = others.map((c) => c.getBoundingClientRect().top);
+    if (box && blocks.get(next?.dataset.id)?.box === box) next.before(card);
+    else if (box) prev.after(card);
+    else if (next) (groupOf(next) || next).before(card);
+    else if (prev) (groupOf(prev) || prev).after(card);
+    else list.prepend(card);
+    others.forEach((c, i) => {
+      c.getAnimations().forEach((a) => a.cancel());
+      CardSorter.slide(c, seen[i] - c.getBoundingClientRect().top);
+    });
+    this.view.shownCards().forEach((c, i) => { c.querySelector(".badge").textContent = i + 1; });
+  }
+  async drop() {
+    this.ready = null;
+    if (!this.id || this.dropping) return;
+    this.dropping = true;
+    const { card, id } = this;
+    const ids = this.order();
+    const from = card.style.transform;
+    card.style.transform = "";
+    await card.animate([{ transform: from }, { transform: "none" }], { duration: USER_SETTINGS.drag.dropMs, easing: "ease-out" }).finished.catch(() => {});
+    if (this.id !== id) return;
+    this.release();
+    if (ids.join() !== this.start) this.editor.moveBlock(id, ids[ids.indexOf(id) + 1]);
+    this.editor.select(id, "list");
+  }
+  release() {
+    this.card?.classList.remove("lifted");
+    if (this.card) this.card.style.transform = "";
+    this.list.classList.remove("sorting");
+    this.id = this.card = this.ready = null;
+    this.dropping = false;
+  }
+  cancel() {
+    this.ready = null;
+    if (!this.id) return;
+    this.release();
+    this.view.refresh();
+  }
+  destroy() {
+    for (const [name, fn, capture] of this.bindings) this.list.removeEventListener(name, fn, capture);
+  }
+}
+
 // ===== LIST VIEW =====
 class ListView {
   constructor(editor) {
@@ -353,7 +478,7 @@ class ListView {
     this.editor.renderTools();
   }
   fit() {
-    this.list.querySelectorAll(".card.on textarea").forEach(Editor.fit);
+    this.list.querySelectorAll("textarea").forEach(Editor.fit);
   }
   shownCards() {
     return [...this.list.querySelectorAll(".card:not([data-hidden])")];
@@ -362,10 +487,19 @@ class ListView {
     const top = this.pane.scrollTop;
     const focused = this.list.ownerDocument.activeElement;
     const active = this.list.contains(focused) ? focused.closest(".card")?.dataset.id : null;
+    const was = new Map(this.shownCards().map((c) => [c.dataset.id, c.offsetTop]));
     this.render();
     this.pane.scrollTop = top;
+    this.slide(was);
     const to = focus?.id || (!focus?.quiet && active);
     if (to) this.cardOf(to)?.scrollIntoView({ block: "nearest" });
+  }
+  slide(was) {
+    const now = this.shownCards();
+    const kept = now.filter((c) => was.has(c.dataset.id));
+    if (!kept.some((c, i) => i && was.get(c.dataset.id) < was.get(kept[i - 1].dataset.id))) return;
+    const tops = kept.map((c) => c.offsetTop);
+    kept.forEach((c, i) => CardSorter.slide(c, was.get(c.dataset.id) - tops[i]));
   }
   sync() {
     const blocks = new Map(this.editor.doc.blocks.map((b) => [b.id, b]));
@@ -379,7 +513,7 @@ class ListView {
     }
     for (const n of this.list.querySelectorAll(".shown")) {
       const b = blocks.get(n.closest(".card").dataset.id);
-      if (b) Editor.paint(n, Editor.valueOf(b, n.dataset));
+      if (b && !n.parentElement.contains(focused)) Editor.paint(n, Editor.valueOf(b, n.dataset));
     }
     this.editor.renderTools();
   }
@@ -387,11 +521,7 @@ class ListView {
     return this.list.querySelector(`.card[data-id="${id}"]`);
   }
   mark(id) {
-    const card = this.cardOf(id);
-    const top = card?.getBoundingClientRect().top;
-    for (const n of this.list.querySelectorAll(".card")) n.classList.toggle("on", n === card);
-    this.fit();
-    if (card) this.pane.scrollTop += card.getBoundingClientRect().top - top;
+    for (const n of this.list.querySelectorAll(".card")) n.classList.toggle("on", n.dataset.id === id);
   }
   reveal(id) {
     const card = this.cardOf(id);

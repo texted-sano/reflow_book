@@ -44,8 +44,10 @@
 <section class="pane" id="pane-list" aria-label="読む順番と内容">
 <div class="area-bar"><span class="area-title">上から読む順番</span><button id="btn-add-text" type="button">文章を足す</button><span class="spacer"></span><label class="switch"><input id="show-readings" type="checkbox">漢字の読み</label><button id="pop-list" type="button">別ウィンドウで開く</button></div>
 <div id="list-tools" role="toolbar" aria-label="選んだブロックの編集">
-<div class="tool-row"><span id="tool-no" class="badge" hidden></span><select id="tool-type" class="compact" aria-label="種類" title="種類を変える" hidden></select><span id="tool-hint" class="muted"></span><span class="spacer"></span><span class="tool-set"><button type="button" data-act="up" title="Alt+↑">↑ 上へ</button><button type="button" data-act="down" title="Alt+↓">↓ 下へ</button></span><button type="button" data-act="hide" title="書き出すHTMLに出さないようにします。一覧のいちばん下から戻せます">隠す</button></div>
-<div class="tool-row"><span class="tool-set" data-for="text"><button type="button" data-act="bold" title="選んだ文字を太字にする、または太字をやめる（Ctrl+B）"><b>太字</b></button><button type="button" data-act="ruby" title="選んだ漢字にルビを付ける">ルビ</button></span><span class="tool-set" data-for="text"><button type="button" data-act="split" title="カーソルの位置で、2つのブロックに分ける">ここで分ける</button><button type="button" data-act="merge" title="1つ前のブロックとつなげて、1つにする">前とつなぐ</button></span><span class="tool-set" data-for="figure"><button type="button" data-act="recut" title="紙面の上で、図にする範囲をドラッグし直す">図の範囲を選び直す</button></span><span class="tool-set" data-for="table"><button type="button" data-act="to-image" title="表を1枚の画像として出す">表を図に変える</button><button type="button" data-act="head-row" title="1行目を見出しにする、または見出しをやめる">1行目の見出し</button></span><span class="spacer"></span><button type="button" data-act="box" aria-pressed="false" title="コラムや史料のように、枠で囲んで表示するまとまりに入れる">囲み記事に入れる</button></div>
+<div class="tool-row"><span class="tool-name">ブロック</span><span id="tool-no" class="badge"></span><select id="tool-type" aria-label="種類" title="種類を変える"></select><button type="button" data-act="up" title="1つ上へ動かす（Alt+↑）">↑ 上へ</button><button type="button" data-act="down" title="1つ下へ動かす（Alt+↓）">↓ 下へ</button><button type="button" data-act="merge" title="1つ前のブロックとつなげて、1つにする">前とつなぐ</button><button type="button" data-act="box" aria-pressed="false" title="コラムや史料のように、枠で囲んで表示するまとまりに入れる">囲み記事に入れる</button><button type="button" data-act="hide" title="書き出すHTMLに出さないようにします。一覧のいちばん下から戻せます">隠す</button></div>
+<div class="tool-row" data-for="text"><span class="tool-name">文章</span><button type="button" data-act="bold" title="選んだ文字を太字にする、または太字をやめる（Ctrl+B）">太字</button><button type="button" data-act="ruby" title="選んだ漢字にルビを付ける">ルビ</button><button type="button" data-act="split" title="カーソルの位置で、2つのブロックに分ける">カーソルの位置で分ける</button></div>
+<div class="tool-row" data-for="figure"><span class="tool-name">図</span><button type="button" data-act="recut" title="紙面の上で、図にする範囲をドラッグし直す">範囲を選び直す</button></div>
+<div class="tool-row" data-for="table"><span class="tool-name">表</span><button type="button" data-act="head-row" title="1行目を見出しにする、または見出しをやめる">1行目の見出しを切り替える</button><button type="button" data-act="to-image" title="表を1枚の画像として出す">図に変える</button></div>
 </div>
 <div class="view" id="list-view"></div>
 </section>
@@ -55,7 +57,7 @@
 <div id="drop-cover" hidden><p>ここにドロップして開く</p></div>
 <dialog id="help-dialog" aria-labelledby="help-title"><div class="dlg-head"><h2 id="help-title">使い方</h2><button type="button" data-close>閉じる</button></div><div class="dlg-body help">
 <h3>編集の進め方</h3>
-<ol><li>左の紙面か右の一覧で、直したいブロックを選びます。番号が読む順番です。</li><li>文章はその場で直せます。種類や順番は、一覧の上のボタンで変えます。番号の所をドラッグしても並べ替えられます。</li><li>「プレビュー」で確かめ、「HTMLを書き出す」を押します。</li></ol>
+<ol><li>左の紙面か右の一覧で、直したいブロックを選びます。番号が読む順番です。</li><li>文章は枠線のある欄で直します。灰色の欄には、ルビや太字を付けた仕上がりがすぐに出ます。種類や順番は、一覧の上のボタンで変えます。カードの上の部分をドラッグしても並べ替えられます。</li><li>「プレビュー」で確かめ、「HTMLを書き出す」を押します。</li></ol>
 <h3>ことばの意味</h3>
 <dl><dt>側注</dt><dd>本文の横や下にある、用語解説や補足です。青い枠に入れて表示します。</dd><dt>囲み記事</dt><dd>コラムや史料など、本文と分けて枠で囲んで表示するまとまりです。</dd><dt>隠した内容</dt><dd>柱やページ番号など、HTMLに出さないものです。一覧のいちばん下から戻せます。</dd></dl>
 <h3>文章の中の記号</h3>
