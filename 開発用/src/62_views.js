@@ -1,7 +1,7 @@
 // ===== PANE LAYOUT =====
 class PaneLayout {
   constructor() {
-    this.state = { main: 0.5, compare: 0.5, side: false, marks: true };
+    this.state = { main: 0.5, compare: 0.5, side: false, marks: true, loose: true };
     try {
       const saved = JSON.parse(localStorage.getItem(USER_SETTINGS.layoutView.key)) || {};
       for (const k of Object.keys(this.state)) if (typeof saved[k] === typeof this.state[k]) this.state[k] = saved[k];
@@ -94,7 +94,7 @@ class PopOut {
     const doc = this.pane.ownerDocument;
     this.win = null;
     this.back(this.pane);
-    for (const n of doc.querySelectorAll("#file-input, #token-dialog")) { if (n.open) n.close(); document.body.append(n); }
+    for (const n of doc.querySelectorAll("#file-input, #token-dialog, #style-dialog")) { if (n.open) n.close(); document.body.append(n); }
     UI.docs.delete(doc);
     win.removeEventListener("pagehide", this.leave);
     win.close();
@@ -263,11 +263,12 @@ class PageView {
   renderLayer() {
     let order = 0;
     this.layer.replaceChildren(...this.editor.blocksOn(this.page).flatMap((b) => {
-      const no = b.hidden ? "" : ++order;
+      const seen = this.editor.seen(b);
+      const no = seen ? ++order : "";
       return b.regions.filter((r) => r.p === this.page).map((r) => {
         const d = UI.el("div", "region");
         d.dataset.id = b.id;
-        d.dataset.type = b.hidden ? "hidden" : b.type;
+        d.dataset.type = seen ? b.type : "hidden";
         d.classList.toggle("on", b.id === this.editor.selected);
         d.style.cssText = `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%`;
         if (no) d.append(UI.el("span", "", String(no)));
@@ -310,7 +311,7 @@ class CardSorter {
   press(e) {
     this.moved = false;
     const head = e.target.closest(".card:not([data-hidden]) .card-head");
-    if (!head || e.target.closest("button") || e.button !== 0 || this.id || (e.pointerType === "touch" && !e.target.closest(".grip"))) return;
+    if (!head || e.target.closest("button, select, input") || e.shiftKey || e.button !== 0 || this.id || (e.pointerType === "touch" && !e.target.closest(".grip"))) return;
     this.ready = { id: head.closest(".card").dataset.id, y: e.clientY, pointer: e.pointerId };
   }
   move(e) {
@@ -330,10 +331,20 @@ class CardSorter {
     this.card = card;
     this.moved = true;
     this.grab = y - card.getBoundingClientRect().top;
+    this.ids = this.editor.groupOf(id);
+    this.start = this.order().join();
+    if (this.ids.length > 1) {
+      this.card = UI.el("div", "lift-group");
+      const cards = this.ids.map((x) => this.view.cardOf(x));
+      const spot = card.getBoundingClientRect().top;
+      (cards[0].closest(".box-group") || cards[0]).before(this.card);
+      this.card.append(...cards);
+      this.view.pane.scrollTop += card.getBoundingClientRect().top - spot;
+      this.grab = y - this.card.getBoundingClientRect().top;
+    }
     this.list.setPointerCapture(pointer);
     this.list.classList.add("sorting");
-    card.classList.add("lifted");
-    this.start = this.order().join();
+    this.card.classList.add("lifted");
     this.win = this.list.ownerDocument.defaultView;
     this.y = y;
     this.win.requestAnimationFrame(() => this.scroll());
@@ -357,9 +368,9 @@ class CardSorter {
     const { card, list } = this;
     const top = this.y - this.grab - list.getBoundingClientRect().top;
     const cards = this.view.shownCards();
-    const at = cards.indexOf(card);
+    const at = cards.findIndex((c) => card.contains(c));
     const room = card.offsetHeight + parseFloat(getComputedStyle(list).rowGap);
-    const others = cards.filter((c) => c !== card);
+    const others = cards.filter((c) => !card.contains(c));
     const to = others.filter((c, i) => c.offsetTop - (i >= at ? room : 0) + c.offsetHeight / 2 < top).length;
     if (to !== at) this.place(others, to);
     card.style.transform = `translateY(${top - card.offsetTop}px)`;
@@ -368,7 +379,9 @@ class CardSorter {
     const { card, list } = this;
     const blocks = new Map(this.editor.doc.blocks.map((b) => [b.id, b]));
     const [prev, next] = [others[to - 1], others[to]];
-    const box = Editor.boxBetween(blocks.get(this.id), blocks.get(prev?.dataset.id), blocks.get(next?.dataset.id));
+    const group = this.ids.map((id) => blocks.get(id));
+    const boxes = Editor.boxesOf(group, blocks.get(prev?.dataset.id), blocks.get(next?.dataset.id), others.map((c) => blocks.get(c.dataset.id)));
+    const box = new Set(boxes).size === 1 && others.some((c) => blocks.get(c.dataset.id).box === boxes[0]) ? boxes[0] : null;
     const groupOf = (c) => c?.closest(".box-group");
     const seen = others.map((c) => c.getBoundingClientRect().top);
     if (box && blocks.get(next?.dataset.id)?.box === box) next.before(card);
@@ -392,8 +405,9 @@ class CardSorter {
     card.style.transform = "";
     await card.animate([{ transform: from }, { transform: "none" }], { duration: USER_SETTINGS.drag.dropMs, easing: "ease-out" }).finished.catch(() => {});
     if (this.id !== id) return;
+    const group = this.ids;
     this.release();
-    if (ids.join() !== this.start) this.editor.moveBlock(id, ids[ids.indexOf(id) + 1]);
+    if (ids.join() !== this.start) this.editor.moveBlocks(group, ids[ids.indexOf(group.at(-1)) + 1]); else if (group.length > 1) this.view.refresh();
     this.editor.select(id, "list");
   }
   release() {
@@ -448,7 +462,8 @@ class ListView {
   render() {
     const t = USER_SETTINGS.text;
     const here = this.editor.blocksOn(this.page);
-    const shown = here.filter((b) => !b.hidden);
+    const shown = here.filter((b) => this.editor.seen(b));
+    const left = here.filter((b) => BookDoc.left(this.editor.doc, b));
     const hidden = here.filter((b) => b.hidden);
     const nodes = [];
     let group = null;
@@ -466,6 +481,7 @@ class ListView {
       group.append(card);
     });
     if (!shown.length) nodes.push(UI.el("p", "muted", t.emptyPage));
+    if (left.length) nodes.push(UI.el("p", "muted left-note", t.leftNote(left.length)));
     if (hidden.length) {
       const d = UI.el("details", "hidden-list");
       d.open = this.hiddenOpen || false;
@@ -475,10 +491,36 @@ class ListView {
     }
     this.list.replaceChildren(...nodes);
     this.fit();
+    this.editor.picked = Editor.runOf(this.editor.picked, this.order());
+    this.markPicked();
     this.editor.renderTools();
   }
   fit() {
     this.list.querySelectorAll("textarea").forEach(Editor.fit);
+  }
+  order() {
+    return this.shownCards().map((c) => c.dataset.id);
+  }
+  markPicked() {
+    const t = USER_SETTINGS.text;
+    const { picked } = this.editor;
+    const cards = this.shownCards();
+    const from = cards.findIndex((c) => c.dataset.id === picked[0]);
+    const to = from + picked.length - 1;
+    cards.forEach((c, i) => {
+      const on = picked.includes(c.dataset.id);
+      const box = c.querySelector(".pick");
+      c.classList.toggle("picked", on);
+      box.checked = on;
+      box.disabled = from >= 0 && (on ? i !== from && i !== to : i !== from - 1 && i !== to + 1);
+      box.title = box.disabled ? t.pickFar : t.pickHint;
+      c.querySelector('[data-act="up"]').disabled = on ? from === 0 : i === 0;
+      c.querySelector('[data-act="down"]').disabled = on ? to === cards.length - 1 : i === cards.length - 1;
+    });
+  }
+  firstSeen() {
+    const top = this.pane.getBoundingClientRect().top;
+    return Math.max(0, this.shownCards().findIndex((c) => c.getBoundingClientRect().bottom > top));
   }
   shownCards() {
     return [...this.list.querySelectorAll(".card:not([data-hidden])")];
@@ -504,7 +546,9 @@ class ListView {
     const tops = kept.map((c) => c.offsetTop);
     kept.forEach((c, i) => CardSorter.slide(c, was.get(c.dataset.id) - tops[i] + shift));
   }
-  sync() {
+  sync(id) {
+    const own = this.editor.doc.allRuby && this.editor.doc.blocks.find((b) => b.id === id);
+    if (own) this.cardOf(id)?.querySelector(".tokens")?.replaceWith(this.editor.readings(own));
     const blocks = new Map(this.editor.doc.blocks.map((b) => [b.id, b]));
     const focused = this.list.ownerDocument.activeElement;
     for (const a of this.list.querySelectorAll("textarea")) {

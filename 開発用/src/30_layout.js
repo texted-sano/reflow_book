@@ -95,20 +95,34 @@ class LineBuilder {
   }
   static attachRuby(l, all) {
     const cfg = USER_SETTINGS.ruby;
-    for (const r of all) {
-      if (!r.ruby || r.used || r.vertical) continue;
-      const rise = l.base - r.base;
-      if (rise < l.size * cfg.minRise || rise > l.size * cfg.maxRise || Rect.spanX(l, r) <= 0) continue;
-      const slack = l.size * cfg.slack;
-      const hit = l.chars.filter((c) => TextTool.isKanji(c.c) && !c.ruby && c.x + c.w / 2 > r.x - slack && c.x + c.w / 2 < r.x + r.w + slack);
+    const own = all.filter((r) => r.ruby && !r.used && !r.hidden && !r.vertical && l.base - r.base >= l.size * cfg.minRise && l.base - r.base <= l.size * cfg.maxRise && Rect.spanX(l, r) > 0);
+    LineBuilder.putRuby(l.chars, own, l.size, "x", "w");
+  }
+  static putRuby(chars, rubies, size, at, len) {
+    const cfg = USER_SETTINGS.ruby;
+    const mid = (c) => c[at] + c[len] / 2;
+    const slack = size * cfg.slack;
+    const long = (r) => (at === "y" ? Math.min(r.h, r.w * r.s.length) : r.w);
+    const share = (c, r) => Math.min(c[at] + c[len], r[at] + long(r)) - Math.max(c[at], r[at]);
+    const groups = [];
+    for (const r of rubies.sort((a, b) => a[at] - b[at])) {
+      const near = chars.filter((c) => TextTool.isKanji(c.c) && share(c, r) > -slack);
+      let hit = near.filter((c) => mid(c) > r[at] - slack && mid(c) < r[at] + long(r) + slack);
+      if (!hit.length && near.reduce((sum, c) => sum + Math.max(0, share(c, r)), 0) > long(r) * cfg.onKanji) hit = near.filter((c) => share(c, r) > slack);
       if (!hit.length) continue;
-      const from = l.chars.indexOf(hit[0]);
-      const to = l.chars.indexOf(hit[hit.length - 1]);
-      const span = l.chars.slice(from, to + 1);
-      if (!span.every((c) => TextTool.isKanji(c.c))) continue;
-      const ruby = { text: r.s.replace(/[\s　]/g, "") };
-      for (const c of span) c.ruby = ruby;
-      r.used = true;
+      const last = groups[groups.length - 1];
+      const same = last && last.hit.some((c) => hit.includes(c));
+      const all = [...new Set([...(same ? last.hit : []), ...hit])].sort((a, b) => a[at] - b[at]);
+      const from = chars.indexOf(all[0]);
+      if (all.some((c, i) => chars[from + i] !== c || c.ruby)) continue;
+      const text = r.s.replace(/[\s　]/g, "");
+      if (!same) groups.push({ hit: all, text, rubies: [r] });
+      else if (at === "y" || Math.abs(last.rubies[0].base - r.base) < r.size * cfg.level) Object.assign(last, { hit: all, text: last.text + text, rubies: [...last.rubies, r] });
+    }
+    for (const { hit, text, rubies: own } of groups) {
+      const ruby = { text };
+      for (const c of hit) c.ruby = ruby;
+      for (const r of own) r.used = true;
     }
   }
   static vertical(items, containers) {
@@ -124,15 +138,8 @@ class LineBuilder {
     }
     for (const o of columns) {
       const chars = o.items.flatMap((it) => { const step = it.h / ([...it.s].length || 1); return [...it.s].map((c, i) => ({ c, x: it.x, w: it.w, y: it.y + step * i, h: step, b: it.bold })); });
-      for (const r of items.filter((i) => i.vertical && i.ruby && !i.used)) {
-        const shift = r.x + r.w / 2 - o.x - o.w / 2;
-        if (shift < o.size * rule.minRise || shift > o.size * rule.maxRise) continue;
-        const hit = chars.filter((c) => TextTool.isKanji(c.c) && !c.ruby && c.y + c.h / 2 > r.y - o.size * rule.slack && c.y + c.h / 2 < r.y + r.h + o.size * rule.slack);
-        if (!hit.length || !chars.slice(chars.indexOf(hit[0]), chars.indexOf(hit[hit.length - 1]) + 1).every((c) => hit.includes(c))) continue;
-        const ruby = { text: r.s.replace(/[\s　]/g, "") };
-        for (const c of hit) c.ruby = ruby;
-        r.used = true;
-      }
+      const middle = (r) => r.x + r.w / 2 - o.x - o.w / 2;
+      LineBuilder.putRuby(chars, items.filter((r) => r.vertical && r.ruby && !r.used && !r.hidden && middle(r) >= o.size * rule.minRise && middle(r) <= o.size * rule.maxRise), o.size, "y", "h");
       const first = o.items[0];
       out.push({ x: o.x, y: o.y, w: o.w, h: o.h, base: first.base, size: o.size, font: first.font, bold: o.items.every((i) => i.bold), chars, text: chars.map((c) => c.c).join(""), home: o.home, vertical: true });
     }

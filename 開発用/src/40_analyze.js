@@ -136,7 +136,7 @@ class PageAnalyzer {
         if (b.home !== l.home || lead <= l.size * c.sameBase) continue;
         const size = Math.max(last.size, l.size);
         if (size / Math.min(last.size, l.size) > c.blockSizeRatio) continue;
-        if (last.bold !== l.bold && (last.font !== l.font)) { if (last.bold || l.bold) continue; }
+        if (last.bold !== l.bold && last.font !== l.font && !this.runsOn(last, l, size)) continue;
         if (lead > size * c.leadMax || (b.lead && lead > b.lead * c.leadGrow)) continue;
         if (Rect.spanX(b, l) < Math.min(b.w, l.w) * c.blockOverlap) continue;
         const runin = this.runinOf(b, l);
@@ -178,6 +178,11 @@ class PageAnalyzer {
       b.text = b.lines.map((l) => l.text).join("");
     }
     return blocks;
+  }
+  runsOn(last, l, size) {
+    const c = this.cfg;
+    const right = Math.max(last.x + last.w, l.x + l.w);
+    return size / Math.min(last.size, l.size) <= c.sameSize && Math.abs(last.x - l.x) < size * c.runSlack && right - last.x - last.w < size && last.text.length >= c.runMin && !USER_SETTINGS.sentenceEnd.test(last.text.trim());
   }
   runinOf(b, l) {
     const c = this.cfg;
@@ -223,6 +228,7 @@ class PageAnalyzer {
     this.growFigures(body);
     for (const f of this.figures) {
       f.texts = [];
+      f.marks = [];
       this.blocks = this.blocks.filter((b) => {
         const area = Rect.area(b) || 1;
         if (Rect.overlap(f, b) < area * c.figureTextCover) return true;
@@ -238,6 +244,7 @@ class PageAnalyzer {
         if (!f.loose && !b.vertical && said.length >= c.sentenceLine && USER_SETTINGS.sentenceEnd.test(said)) return true;
         if (b.lines[0].marked || (!f.loose && !b.vertical && said.length > 1 && b.size > body.size * c.titleRatio)) return true;
         f.texts.push(said);
+        f.marks.push(...b.lines);
         return false;
       });
     }
@@ -263,7 +270,7 @@ class BookAnalyzer {
     this.rankHeadings();
     const flows = this.parts.map((a, i) => new PageFlow(a, this.body, this.levels, i).build());
     this.joinAcross(flows.flatMap((f) => [...f.title, ...f.sides.flatMap((s) => s.main)]).flatMap((u) => u.blocks));
-    return { blocks: this.spreads(flows, labels).flatMap((g) => new SpreadOrder(g, this.body).build()), labels };
+    return { blocks: this.settle(this.spreads(flows, labels).flatMap((g) => new SpreadOrder(g, this.body).build())), labels };
   }
   markEdges() {
     const c = this.cfg;
@@ -283,19 +290,35 @@ class BookAnalyzer {
     const low = this.pages.flatMap((p, i) => p.items.filter((it) => USER_SETTINGS.sectionPage.test(it.s.trim()) && it.y > p.h * (1 - c.bandBottom)).map((it) => ({ it, i })));
     for (const e of low) e.it.folio = new Set(low.filter((o) => Math.abs(o.it.base - e.it.base) < e.it.size * c.sameBase && Math.abs(o.it.size - e.it.size) < 0.5).map((o) => o.i)).size >= c.folioPages;
   }
+  static familyOf(font) {
+    return (font || "").replace(USER_SETTINGS.fontTail, "");
+  }
+  settle(blocks) {
+    const c = this.cfg;
+    const family = BookAnalyzer.familyOf(this.body.font);
+    for (const b of blocks) {
+      if (b.box || b.hidden || !b.style) continue;
+      const ratio = b.style.size / this.body.size;
+      const same = BookAnalyzer.familyOf(b.style.font) === family && ratio >= c.bodyMin && ratio <= c.headRatio;
+      if (b.type === "para" && b.aside && !same) b.type = "note";
+      else if (b.type === "note" && !b.ref && same) b.type = "para";
+    }
+    return blocks;
+  }
   findBody() {
     const c = this.cfg;
     const votes = new Map();
     for (const a of this.parts) for (const b of a.blocks) {
       if (b.vertical) continue;
-      const key = Math.round(b.size * 2) / 2;
+      const key = `${BookAnalyzer.familyOf(b.font)}|${Math.round(b.size * 2) / 2}`;
       const long = b.lines.length >= c.bodyLines ? 1 : c.shortVote;
       votes.set(key, (votes.get(key) || 0) + b.text.length * b.size * b.size * long);
     }
     const best = [...votes].sort((a, b) => b[1] - a[1])[0];
-    const size = best ? best[0] : c.fallbackSize;
+    const [family = "", top] = best ? best[0].split("|") : [];
+    const size = Number(top) || c.fallbackSize;
     const fonts = new Map();
-    for (const a of this.parts) for (const b of a.blocks) if (Math.abs(b.size - size) < 0.5) fonts.set(b.font, (fonts.get(b.font) || 0) + b.text.length);
+    for (const a of this.parts) for (const b of a.blocks) if (Math.abs(b.size - size) < 0.5 && BookAnalyzer.familyOf(b.font) === family) fonts.set(b.font, (fonts.get(b.font) || 0) + b.text.length);
     this.body = { size, font: [...fonts].sort((a, b) => b[1] - a[1])[0]?.[0] || "" };
   }
   markFurniture() {
@@ -490,6 +513,8 @@ class PageFlow {
       const block = grid
         ? { type: "table", rows: f.rows, caption, regions: [this.region(f)] }
         : { type: "figure", alt: "", caption, inner: TextTool.shorten(inner.join(" "), c.innerText), regions: [this.region(this.pad(f))] };
+      if (caps.length) block.near = caps.map((b) => this.region(b));
+      if (f.marks?.length) block.marks = f.marks.map((l) => this.region(l));
       const all = Rect.unionAll([f, ...caps]);
       units.push({ ...all, home: boxes.find((o) => Rect.contains(o, f, 2)) || null, blocks: [block], float: true, wide: f.w, captions: caps, labels: caps.flatMap((b) => b.lines.map((l) => PageFlow.labelOf(l)).filter(Boolean)) });
     }
@@ -501,6 +526,7 @@ class PageFlow {
       const label = PageFlow.labelOf(b.lines[0]);
       const unit = { ...at, float: !main, heading: !!b.heading, src: b, srcs: [b], labels: label ? [label] : [] };
       const list = this.toBlocks(b, main);
+      if (b.bubble && list.length) list[0].near = [this.region(b.bubble)];
       if (main || b.home || (list.filter((o) => o.ref).length < 2 && !(list.length > 1 && list.every((o) => o.text.startsWith("**"))))) units.push({ ...unit, blocks: list });
       else for (const [i, o] of list.entries()) units.push({ ...unit, y: at.y + i * 0.01, blocks: [o], labels: /^[^0-9]/.test(o.ref || "") ? [o.ref] : i ? [] : unit.labels });
     }
@@ -508,7 +534,7 @@ class PageFlow {
     for (const u of units) {
       if (!u.float || !u.src || u.blocks.some((b) => b.ref)) continue;
       const col = bodies.find((b) => Rect.spanX(b, u) > b.w * c.inColumn);
-      if (col) for (const b of u.blocks) b.type = "para";
+      if (col) for (const b of u.blocks) Object.assign(b, { type: "para", aside: !u.src.vertical });
     }
     this.adoptCaptions(units);
     const out = units.filter((u) => !u.home);
@@ -606,7 +632,7 @@ class PageFlow {
   }
   toBlocks(b, main) {
     const regions = [this.region(b)];
-    if (b.heading) return [{ type: "heading", size: b.size, level: this.levels(b.size), text: TextTool.tightenSpacing(this.joinLines(b.lines, false)), regions }];
+    if (b.heading) return [{ type: "heading", size: b.size, level: this.levels(b.size), text: TextTool.tightenSpacing(this.joinLines(b.lines, false)), style: PageFlow.styleOf(b.lines), regions }];
     const paras = this.paragraphs(b);
     const ends = this.a.blocks.filter((o) => !o.heading && !o.vertical && o.lines.length >= this.cfg.bodyLines && Math.abs(o.size - b.size) < 0.5 && Rect.spanX(o, b) > 0).map((o) => o.x + o.w);
     const lastLine = b.lines[b.lines.length - 1];
@@ -614,7 +640,7 @@ class PageFlow {
     return paras.map((p, i) => {
       const plain = Markup.fromChars(p.chars).trim();
       const text = main ? plain : PageFlow.spaceLead(plain, p.lines[0]);
-      const out = { type: main ? "para" : "note", text, regions: [this.region(Rect.unionAll(p.lines))] };
+      const out = { type: main ? "para" : "note", text, style: PageFlow.styleOf(p.lines), regions: [this.region(Rect.unionAll(p.lines))] };
       if (main) Object.assign(out, { main: true, marks: PageFlow.marksOf(p.chars), size: b.size, indented: p.indented, closed: i < paras.length - 1 || short || !!p.lines[0].entry || /[。．」）)！？!?]$/.test(p.chars.map((c) => c.c).join("").trim()) });
       else {
         const m = USER_SETTINGS.noteMark.exec(Markup.plain(text));
@@ -625,6 +651,21 @@ class PageFlow {
       }
       return out;
     }).filter((x) => x.text);
+  }
+  static styleOf(lines) {
+    const groups = new Map();
+    for (const it of lines.flatMap((l) => l.items || [])) {
+      if (it.ruby || it.sup || !it.font) continue;
+      const size = Math.round(it.size * Math.max(1, it.wide) * 2) / 2;
+      const wide = Math.round(it.wide * 20) * 5;
+      const key = `${it.font}|${size}|${wide}`;
+      const g = groups.get(key) || groups.set(key, { font: it.font, size, wide, n: 0, pitch: 0, wn: 0 }).get(key);
+      const n = [...it.s].length;
+      g.n += n;
+      if (it.pitch) { g.pitch += it.pitch * n; g.wn += n; }
+    }
+    const top = [...groups.values()].sort((a, b) => b.n - a.n)[0];
+    return top && { font: top.font, size: top.size, wide: top.wide, track: top.wn ? Math.round((top.pitch / top.wn - 1) * 20) * 5 : 0 };
   }
   joinLines(lines, bold = true) {
     return lines.reduce((a, l) => TextTool.join(a, Markup.fromChars(bold ? l.chars : l.chars.map((c) => ({ ...c, b: false, sup: false }))).trim()), "");

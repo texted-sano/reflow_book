@@ -40,6 +40,9 @@ class TextTool {
   static hiragana(s) {
     return String(s).replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
   }
+  static literal(s) {
+    return s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+  }
   static charWidth(ch) {
     return /[\x20-\x7e｡-ﾟ]/.test(ch) ? 0.5 : 1;
   }
@@ -49,6 +52,16 @@ class TextTool {
   static tightenSpacing(s) {
     const t = s.trim();
     return /^(?:[^\s\x21-\x7e][\s　]+){2,}[^\s\x21-\x7e]$/u.test(t) ? t.replace(/[\s　]+/g, "") : t;
+  }
+  static placeRuby(parts, reading) {
+    const own = (p) => p.r.r && !p.r.silent;
+    const bits = parts.flatMap((p) => (own(p) ? [{ p, lit: TextTool.hiragana(p.r.r) }] : (p.t.match(/[ぁ-ゟァ-ヺー]+|[^ぁ-ゟァ-ヺー]+/gu) || []).map((t) => ({ p, t, lit: TextTool.isKana(t) ? TextTool.hiragana(t) : "" }))));
+    const found = new RegExp(`^${bits.map((b) => (b.lit ? `(${TextTool.literal(b.lit)})` : "(.+?)")).join("")}$`).exec(TextTool.hiragana(reading));
+    if (found) {
+      bits.forEach((b, i) => { if (!own(b.p)) (b.p.full ||= []).push({ t: b.t, r: TextTool.hasKanji(b.t) ? found[i + 1] : "" }); });
+      return;
+    }
+    if (parts.length === 1 && !own(parts[0]) && TextTool.hasKanji(parts[0].t)) parts[0].full = [{ t: parts[0].t, r: reading }];
   }
   static escape(s) {
     return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -120,6 +133,27 @@ class Markup {
     const ruby = reading ? { text: reading, silent: !visible } : undefined;
     for (const c of hit) c.ruby = ruby;
     return Markup.fromChars(chars);
+  }
+  static toggleBold(text, from, to) {
+    while (from < to && text[from] === "*") from++;
+    while (to > from && text[to - 1] === "*") to--;
+    const chars = Markup.toChars(text);
+    let at = 0;
+    const units = chars.map((c) => { const u = { c, from: Markup.rawAt(text, at), to: 0 }; at += c.c.length; u.to = Markup.rawAt(text, at); return u; });
+    const near = units.filter((u) => u.from < to && u.to > from);
+    const ruby = new Set(near.map((u) => u.c.ruby).filter(Boolean));
+    const hit = units.filter((u) => !u.c.sup && (near.includes(u) || ruby.has(u.c.ruby)));
+    if (from >= to || !hit.length) return null;
+    const on = hit.some((u) => !u.c.b);
+    for (const u of hit) u.c.b = on;
+    const out = Markup.fromChars(chars);
+    const start = chars.slice(0, chars.indexOf(hit[0].c)).reduce((n, c) => n + c.c.length, 0);
+    const end = chars.slice(0, chars.indexOf(hit[hit.length - 1].c) + 1).reduce((n, c) => n + c.c.length, 0);
+    let first = Markup.rawAt(out, start);
+    let last = Markup.safeCut(out, Markup.rawAt(out, end - 1) + 1);
+    while (out[first] === "*") first++;
+    while (out[last - 1] === "*") last--;
+    return { text: out, from: first, to: last };
   }
   static rawAt(text, n) {
     let seen = 0;

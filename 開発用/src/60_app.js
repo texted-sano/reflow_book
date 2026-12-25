@@ -132,31 +132,76 @@ class AutoSave {
 class FigureCutter {
   constructor(reader) {
     this.reader = reader;
-    this.canvas = document.createElement("canvas");
     this.key = "";
   }
   async page(n) {
-    if (this.key === n) return;
-    this.scale = await this.reader.renderTo(this.canvas, n, USER_SETTINGS.figure.scale);
+    if (this.key === n) return this.paint;
+    this.clear();
+    this.paint = await this.reader.paintList(n);
     this.key = n;
+    return this.paint;
   }
-  async cut(n, r) {
+  clear() {
+    if (this.paint) this.reader.release(this.paint);
+    this.paint = null;
+    this.key = "";
+  }
+  async cut(n, r, how) {
+    return (await this.make(n, r, how)).image;
+  }
+  async make(n, r, { blocks = [], own = null, whole = false, drawn = false } = {}) {
     const cfg = USER_SETTINGS.figure;
-    await this.page(n);
-    const { width, height } = this.canvas;
-    const x = Math.round(r.x * width);
-    const y = Math.round(r.y * height);
-    const w = Math.max(1, Math.min(width - x, Math.round(r.w * width)));
-    const h = Math.max(1, Math.min(height - y, Math.round(r.h * height)));
-    const k = Math.min(1, cfg.maxPx / Math.max(w, h));
+    const paint = await this.page(n);
+    const { width, height } = paint.page.getViewport({ scale: 1 });
+    const real = (o) => ({ x: o.x * width, y: o.y * height, w: o.w * width, h: o.h * height });
+    const frame = Rect.intersect(real(r), { x: 0, y: 0, w: width, h: height }) || { x: 0, y: 0, w: 1, h: 1 };
+    const others = blocks.filter((b) => b !== own);
+    const texts = others.filter((b) => b.text && (!b.hidden || b.role === "furniture")).flatMap((b) => b.regions).filter((o) => o.p === r.p).map(real);
+    const near = blocks.flatMap((b) => b.near || []).filter((o) => o.p === r.p).map(real);
+    const marks = (own?.marks || []).filter((o) => o.p === r.p).map(real);
+    const rivals = others.filter((b) => b.type === "figure").flatMap((b) => b.regions).filter((o) => o.p === r.p).map(real);
+    const plan = FigureCutter.plan(paint.shapes, frame, { texts, near, marks, rivals });
+    const all = whole || (drawn && !plan.photo);
+    const { drop, box } = all ? { drop: new Set(), box: frame } : plan;
+    const scale = Math.min(cfg.scale, cfg.maxPx / Math.max(box.w, box.h));
+    const part = await this.reader.renderPart(paint, box, scale, drop);
     const out = document.createElement("canvas");
-    out.width = Math.max(1, Math.round(w * k));
-    out.height = Math.max(1, Math.round(h * k));
+    out.width = part.width;
+    out.height = part.height;
     const g = out.getContext("2d");
     g.fillStyle = "#ffffff";
     g.fillRect(0, 0, out.width, out.height);
-    g.drawImage(this.canvas, x, y, w, h, 0, 0, out.width, out.height);
-    return { url: out.toDataURL(cfg.type, cfg.quality), w: out.width, h: out.height, show: Math.round((w / this.scale) * cfg.showScale) };
+    g.drawImage(part, 0, 0);
+    return { whole: all, image: { url: out.toDataURL(cfg.type, cfg.quality), w: out.width, h: out.height, show: Math.round(box.w * cfg.showScale) } };
+  }
+  static plan(shapes, frame, { texts, near, marks, rivals }) {
+    const cfg = USER_SETTINGS.figure;
+    const grow = (o, side, top, low = cfg.slack) => ({ x: o.x - side, y: o.y - top, w: o.w + side * 2, h: o.h + top + low });
+    const inside = shapes.filter((s) => Rect.overlap(s, frame) > 0);
+    const letters = shapes.filter((s) => s.kind === "text");
+    const said = [...texts, ...near].map((o) => ({ ...grow(o, 1, 1, 1), ruby: grow(o, cfg.slack, cfg.rubyRoom), signs: grow(o, cfg.markRoom, cfg.slack), tall: Math.max(0, ...letters.filter((s) => Rect.hasCenter(o, s)).map((s) => s.h)) }));
+    const tied = (o, s) => {
+      const line = letters.filter((l) => l !== s && l.s && Rect.hasCenter(o, l) && Rect.spanY(l, s) > Math.min(l.h, s.h) / 2);
+      return line.length ? line.some((l) => -Rect.spanX(l, s) < Math.max(l.h, s.h) * cfg.wordGap) : !USER_SETTINGS.axisLabel.test(s.s);
+    };
+    const spoken = (s) => said.some((o) => (Rect.hasCenter(o, s) && tied(o, s)) || (s.h < o.tall * cfg.rubySize && Rect.hasCenter(o.ruby, s)) || (USER_SETTINGS.captionSign.test(s.s) && Rect.hasCenter(o.signs, s)));
+    const mine = marks.map((o) => grow(o, 1, cfg.slack, 1));
+    const foreign = (s) => !Rect.hasCenter(frame, s) || (!mine.some((o) => Rect.hasCenter(o, s)) && spoken(s));
+    const images = inside.filter((s) => s.kind === "image");
+    const main = images.filter((s) => Rect.area(s) < Rect.area(frame) * cfg.backdropShare).reduce((a, s) => (!a || Rect.overlap(s, frame) > Rect.overlap(a, frame) ? s : a), null);
+    const own = inside.filter((s) => s.kind === "text" && !foreign(s));
+    if (main && Rect.overlap(main, frame) >= Rect.area(frame) * cfg.photoShare && own.reduce((n, s) => n + s.s.length, 0) <= cfg.photoLabels) {
+      return { drop: new Set(shapes.filter((s) => s.at !== main.at).map((s) => s.at)), box: Rect.intersect(main, frame), photo: true };
+    }
+    const here = [...texts, ...near].filter((o) => Rect.overlap(o, frame) > 0);
+    const backs = inside.filter((s) => s.kind !== "text" && here.some((o) => Rect.contains(s, o, cfg.slack) && Rect.area(s) < Rect.area(o) * cfg.panelShare) && !own.some((o) => Rect.hasCenter(s, o)));
+    const panels = [...near.map((o) => grow(o, cfg.markRoom, cfg.slack)), ...backs.map((o) => grow(o, cfg.slack, cfg.slack))];
+    const away = (s) => (s.kind === "text" ? foreign(s) : (panels.some((o) => Rect.contains(o, s)) && !mine.some((o) => Rect.overlap(o, s) > 0)) || (s.kind === "image" && !Rect.hasCenter(frame, s) && Rect.overlap(s, frame) < Rect.area(frame) * cfg.stray && rivals.some((o) => Rect.hasCenter(o, s))));
+    const drop = new Set();
+    const kept = new Set();
+    for (const s of shapes) (Rect.overlap(s, frame) > 0 && !away(s) ? kept : drop).add(s.at);
+    for (const at of kept) drop.delete(at);
+    return { drop, box: frame };
   }
 }
 
@@ -174,6 +219,7 @@ class App {
     this.pdfData = null;
     this.editor = new Editor(this);
     this.words = new WordPanel(this);
+    this.styles = new StylePanel(this);
     this.output = new OutputPanel(this);
     this.bind();
     this.showStart();
@@ -187,7 +233,7 @@ class App {
     this.shared = [];
     both("click", (e) => e.target.closest?.("[data-close]")?.closest("dialog").close());
     on(input, "change", () => { const f = input.files[0]; input.value = ""; if (f) this.openFile(f); });
-    on(UI.byId("btn-pick"), "click", () => input.click());
+    on(UI.byId("drop-zone"), "click", () => input.click());
     on(UI.byId("btn-open"), "click", () => input.click());
     both("click", (e) => {
       if (!e.target.closest?.("[data-link-pdf]")) return;
@@ -211,11 +257,12 @@ class App {
       this.openFile(f);
     });
     both("keydown", (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target.tagName === "INPUT" || (e.target.tagName === "TEXTAREA" && this.editor.dirty(e.target)) || !this.doc) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || Editor.typed(e.target) || (e.target.tagName === "TEXTAREA" && this.editor.dirty(e.target)) || !this.doc) return;
       const k = e.key.toLowerCase();
       if (k === "z" && !e.shiftKey) { e.preventDefault(); UI.byId("btn-undo").click(); }
       if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); UI.byId("btn-redo").click(); }
     });
+    both("keydown", (e) => this.editor.onKey(e));
     on(UI.byId("btn-help"), "click", () => UI.byId("help-dialog").showModal());
     on(UI.byId("resume-list"), "click", (e) => {
       const b = e.target.closest("button[data-id]");
@@ -226,12 +273,17 @@ class App {
   listen(doc) {
     for (const [name, fn] of this.shared) doc.addEventListener(name, fn);
   }
-  notice(text, bad = false) {
+  notice(text, bad = false, undo = false) {
     const n = UI.byId("notice");
     const shut = UI.el("button", "small", USER_SETTINGS.text.close);
     shut.type = "button";
     shut.addEventListener("click", () => { n.hidden = true; });
-    n.replaceChildren(UI.el("span", "", text), shut);
+    const back = UI.el("button", "small", USER_SETTINGS.text.undo);
+    back.type = "button";
+    back.addEventListener("click", () => UI.byId("btn-undo").click());
+    n.replaceChildren(UI.el("span", "", text), ...(undo ? [back] : []), shut);
+    const panel = UI.byId("style-dialog");
+    (panel.open ? panel : document.body).append(n);
     n.classList.toggle("bad", bad);
     n.hidden = !text;
     clearTimeout(this.noticeTimer);
@@ -297,7 +349,7 @@ class App {
     if (this.doc && !this.pdfData && (await this.linkPdf(data))) return;
     if (this.doc && !window.confirm(t.confirmDrop)) return;
     await this.save.flush();
-    this.cutter.key = "";
+    this.cutter.clear();
     try {
       const total = await this.activity.run(t.actOpen, () => this.reader.open(data.slice(0)));
       const range = total > USER_SETTINGS.convertAskPages ? await this.askRange(total) : { from: 1, to: total };
@@ -308,7 +360,7 @@ class App {
     }
   }
   async restorePdf() {
-    this.cutter.key = "";
+    this.cutter.clear();
     if (this.doc && this.pdfData) await this.reader.open(this.pdfData.slice(0)); else await this.reader.close();
   }
   askRange(total) {
@@ -354,7 +406,7 @@ class App {
       act.step(t.actFigures, i, figs.length);
       act.check();
       b.asset = `f${b.id}`;
-      assets.set(b.asset, await this.cutter.cut(from + b.page, b.regions[0]));
+      assets.set(b.asset, await this.cutter.cut(from + b.page, b.regions[0], { blocks: doc.blocks, own: b }));
     }
     act.step(t.actDict);
     await this.maker.morph.load();
@@ -374,13 +426,13 @@ class App {
     await this.activity.run(t.actDict, () => this.maker.morph.load());
     this.pdfData = null;
     await this.reader.close();
-    this.cutter.key = "";
+    this.cutter.clear();
     this.begin(doc, assets);
     this.notice(t.reopened);
   }
   async linkPdf(data) {
     await this.reader.open(data.slice(0));
-    this.cutter.key = "";
+    this.cutter.clear();
     if (this.reader.fingerprint !== this.doc.source.fingerprint) { await this.reader.close(); return false; }
     this.pdfData = data;
     this.showEdit();
@@ -397,7 +449,7 @@ class App {
         if (this.doc) await this.save.flush();
         const { doc, assets, pdf } = await this.save.load(id);
         this.pdfData = pdf;
-        this.cutter.key = "";
+        this.cutter.clear();
         if (pdf) await this.reader.open(pdf.slice(0)); else await this.reader.close();
         this.begin(doc, assets, id);
       });
@@ -443,6 +495,7 @@ class App {
     this.renderBar();
     this.editor.refresh(focus);
     this.words.refresh();
+    this.styles.refresh();
     this.save.touch();
   }
   nextId() {
@@ -457,6 +510,7 @@ class App {
     for (const [node, name, fn] of this.bindings) node.removeEventListener(name, fn);
     this.editor.destroy();
     this.words.destroy();
+    this.styles.destroy();
     this.output.destroy();
     this.activity.destroy();
     this.save.destroy();

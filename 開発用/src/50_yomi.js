@@ -29,7 +29,10 @@ class MorphAnalyzer {
     this.matrix = int16(matrix);
     this.posOf = head.lidpos.map((i) => head.pos[i] || "");
     this.readings = utf8.decode(readings).split("\n");
-    this.extra = new Map(USER_SETTINGS.yomi.words.map(([w, r]) => [w, r]));
+    this.basic = MorphAnalyzer.basicWords();
+    this.basicSet = Object.fromEntries(this.basic);
+    this.extra = new Map();
+    for (const [w, r] of [...this.basic, ...USER_SETTINGS.yomi.words]) (this.extra.get(w[0]) || this.extra.set(w[0], []).get(w[0])).push([w, r]);
     this.unknown = {};
     for (const [kind, id, cost] of head.unk) (this.unknown[kind] ||= []).push([id, cost]);
     this.words = new Map();
@@ -43,6 +46,11 @@ class MorphAnalyzer {
       offset += counts[i];
       prev = word;
     });
+  }
+  static basicWords() {
+    const { basic, provinces, provinceTail } = USER_SETTINGS.yomi;
+    const read = (line) => line.split(" ").map((x) => x.split("="));
+    return new Map([...basic.flatMap(read), ...read(provinces).map(([w, r]) => [w + provinceTail[0], r + provinceTail[1]])].map(([w, r]) => [ReadingMaker.usual(w), r]));
   }
   readingAt(k) {
     while (this.readings[k] === "=") k--;
@@ -68,7 +76,7 @@ class MorphAnalyzer {
       const from = (hit - count) / 256;
       for (let k = from; k < from + count; k++) out.push({ start: i, end: i + n, id: this.ids[k], cost: this.costs[k], k });
     }
-    for (const [w, r] of this.extra) if (w[0] === ch && text.startsWith(w, i)) out.push({ start: i, end: i + w.length, id: USER_SETTINGS.yomi.wordId, cost: USER_SETTINGS.yomi.wordCost, k: -1, r });
+    for (const [w, r] of this.extra.get(ch) || []) if (text.startsWith(w, i)) out.push({ start: i, end: i + w.length, id: USER_SETTINGS.yomi.wordId, cost: USER_SETTINGS.yomi.wordCost, k: -1, r });
     const kind = MorphAnalyzer.kindOf(ch);
     const dense = kind === "KANJI" || kind === "HIRAGANA" || kind === "KANJINUMERIC";
     const lengths = new Set();
@@ -222,6 +230,80 @@ class ReadingMaker {
     this.books.set(doc.blocks, book);
     return book;
   }
+  static allows(t, spans) {
+    const own = spans.filter((s) => s.start < t.end && s.end > t.start);
+    return !own.length || ReadingMaker.fitRuby(t, spans) || (own.every((s) => s.start >= t.start && s.end <= t.end) && [...t.s].every((c, i) => !TextTool.isKanji(c) || own.some((s) => t.start + i >= s.start && t.start + i < s.end)));
+  }
+  byWords(list, words, spans, sure) {
+    if (!words) return list;
+    const longest = Math.max(0, ...Object.keys(words).map((w) => w.length));
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      let hit = null;
+      let s = list[i].s;
+      for (let j = i + 1; j < list.length && s.length < longest; j++) {
+        s += list[j].s;
+        const t = { ...list[j], s, start: list[i].start, r: words[s], fit: undefined, sure };
+        if (Object.hasOwn(words, s) && ReadingMaker.allows(t, spans)) hit = { j, t };
+      }
+      out.push(hit ? hit.t : list[i]);
+      if (hit) i = hit.j;
+    }
+    return out;
+  }
+  static wordCuts(list, words, text) {
+    const edges = new Set([0, ...list.map((t) => t.end)]);
+    const cuts = [];
+    for (const w of Object.keys(words || {})) {
+      if (w.length < USER_SETTINGS.yomi.bookWord) continue;
+      for (let a = text.indexOf(w); a >= 0; a = text.indexOf(w, a + w.length)) {
+        const z = a + w.length;
+        if ((edges.has(a) && edges.has(z)) || list.some((t) => t.start <= a && t.end >= z)) continue;
+        cuts.push(a, z);
+      }
+    }
+    return cuts;
+  }
+  static joinRuby(list, spans) {
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const s = spans.find((x) => x.start === list[i].start && x.end > list[i].end);
+      const j = s ? list.findIndex((t) => t.end === s.end) : -1;
+      if (j < 0) { out.push(list[i]); continue; }
+      out.push({ ...list[j], s: list.slice(i, j + 1).map((t) => t.s).join(""), start: s.start, r: s.r, fit: s.r });
+      i = j;
+    }
+    return out;
+  }
+  static fitRuby(t, spans) {
+    const own = spans.filter((s) => s.start < t.end && s.end > t.start);
+    if (!t.r || own.some((s) => s.start < t.start || s.end > t.end)) return false;
+    let rule = "";
+    for (let i = t.start; i < t.end; i++) {
+      const s = own.find((x) => x.start === i);
+      const c = t.s[i - t.start];
+      rule += s ? TextTool.literal(s.r) : TextTool.isKanji(c) || /[0-9０-９]/.test(c) ? ".+" : TextTool.literal(TextTool.hiragana(c));
+      if (s) i = s.end - 1;
+    }
+    return new RegExp(`^${rule}$`, "u").test(t.r);
+  }
+  joinVoiced(list) {
+    const y = USER_SETTINGS.yomi;
+    const out = [];
+    for (const t of list) {
+      const prev = out[out.length - 1];
+      const voiced = Object.hasOwn(y.voiced, t.s) && y.voiced[t.s];
+      if (!prev || !voiced || t.r !== voiced[0] || t.src === "ruby" || t.src === "user" || t.sup || prev.sup || !y.joinHead.test(prev.pos) || !y.joinTail.test(t.pos) || !/[\p{L}々]$/u.test(prev.s) || /^[ぁ-ゖ]$/.test(prev.s)) { out.push(t); continue; }
+      const lead = /接尾/.test(prev.pos) && /^名詞/.test(out[out.length - 2]?.pos || "") && !/-(数|接尾-助数詞)$/.test(out[out.length - 2].pos) && !out[out.length - 2].sup ? out[out.length - 2] : null;
+      if (lead) {
+        out.pop();
+        Object.assign(prev, { s: lead.s + prev.s, start: lead.start, r: (lead.r || TextTool.hiragana(lead.s)) + (prev.r || TextTool.hiragana(prev.s)), src: [lead.src, prev.src].find((x) => x === "ruby" || x === "user") });
+      }
+      const { src } = prev;
+      out[out.length - 1] = { ...t, s: prev.s + t.s, start: prev.start, r: (prev.r || TextTool.hiragana(prev.s)) + voiced[1], sure: true, src: src === "doubt" ? undefined : src };
+    }
+    return out;
+  }
   byBook(list, book, spans) {
     if (!book?.size) return list;
     const out = [];
@@ -231,7 +313,7 @@ class ReadingMaker {
       for (let j = i; j < list.length && TextTool.hasKanji(list[j].s); j++) {
         s += list[j].s;
         const r = book.get(s);
-        if (r && !spans.some((p) => p.start < list[j].end && p.end > list[i].start)) hit = { j, t: { ...list[j], s, start: list[i].start, r, book: true } };
+        if (r && !spans.some((p) => p.start < list[j].end && p.end > list[i].start)) hit = { j, t: { ...list[j], s, start: list[i].start, r, sure: true } };
       }
       if (!hit) { out.push(list[i]); continue; }
       out.push(hit.t);
@@ -251,28 +333,37 @@ class ReadingMaker {
       at += r.t.length;
     }
     let list = this.analyze(text, null);
-    const crossed = list.filter((t) => spans.some((s) => (s.start > t.start && s.start < t.end) || (s.end > t.start && s.end < t.end)));
+    const named = ReadingMaker.wordCuts(list, words, text);
+    if (named.length) list = this.analyze(text, named);
+    const crossed = list.filter((t) => spans.some((s) => (s.start > t.start && s.start < t.end) || (s.end > t.start && s.end < t.end)) && !ReadingMaker.fitRuby(t, spans));
     const partial = crossed.filter((t) => ![...t.s].every((c, i) => !TextTool.isKanji(c) || spans.some((s) => t.start + i >= s.start && t.start + i < s.end)) || spans.some((s) => s.start < t.end && s.end > t.end) || spans.some((s) => s.start < t.start && s.end > t.start));
-    if (partial.length || cutsAt.length) list = this.analyze(text, [...cutsAt, ...spans.filter((s) => partial.some((t) => s.start < t.end && s.end > t.start)).flatMap((s) => [s.start, s.end])]);
+    if (partial.length || cutsAt.length) list = this.analyze(text, [...named, ...cutsAt, ...spans.filter((s) => partial.some((t) => s.start < t.end && s.end > t.start)).flatMap((s) => [s.start, s.end])]);
     list = list.map((t) => ({ ...t }));
+    for (const t of list) if (ReadingMaker.fitRuby(t, spans)) t.fit = t.r;
     const raised = [];
     for (let k = 0; k < cutsAt.length; k += 2) raised.push([cutsAt[k], cutsAt[k + 1]]);
     for (const t of list) t.sup = raised.some(([a, z]) => t.start >= a && t.end <= z);
     this.contextRules(list, text);
-    list = this.numbers(this.byBook(list, book, spans));
+    list = ReadingMaker.joinRuby(this.byBook(this.byWords(list, this.morph.basicSet, spans, true), book, spans), spans);
+    list = this.numbers(this.byWords(list, words, spans), spans);
     for (const t of list) {
-      if (!TextTool.hasKanji(t.s)) { t.r = t.whole || ""; continue; }
       const own = spans.filter((s) => s.start < t.end && s.end > t.start);
+      if (!own.length && !TextTool.hasKanji(t.s)) { t.r = t.whole || ""; continue; }
       if (own.length) {
-        const r = this.fromRuby(t, own);
-        if (r) { t.r = r; t.src = own.some((s) => s.silent) ? "user" : "ruby"; continue; }
+        const r = ReadingMaker.fitRuby(t, spans) ? t.r : this.fromRuby(t, own);
+        if (r || t.fit) { t.r = r || t.fit; t.src = own.some((s) => s.silent) ? "user" : "ruby"; continue; }
       }
       if (words && words[t.s]) { t.r = words[t.s]; t.src = "user"; continue; }
       if (!t.r) t.r = this.guess(t.s);
       if (!t.r) { t.r = ""; t.src = "none"; } else if (USER_SETTINGS.yomi.doubtful[t.s]) t.src = "doubt";
     }
+    list = this.joinVoiced(list);
+    for (const t of list) if (this.stands(t, text)) t.sure = true;
     this.phrases(list);
     return list;
+  }
+  stands(t, text) {
+    return [...t.s].length === 1 && TextTool.isKanji(t.s) && !!t.r && !t.sup && !/-数/.test(t.pos) && !USER_SETTINGS.yomi.unforced.test(t.r) && !/[\p{N}]/u.test(text[t.start - 1] || "") && !TextTool.isKanji(text[t.start - 1]) && !TextTool.isKanji(text[t.end]);
   }
   analyze(text, cuts) {
     const key = cuts ? `${text}|${cuts}` : text;
@@ -305,19 +396,21 @@ class ReadingMaker {
         const object = prev?.s === "を" || (prev && /サ変接続/.test(prev.pos));
         if (/^行っ/.test(t.s)) t.r = (object ? "おこな" : "い") + t.s.slice(1);
       }
+      const basic = this.morph.basic.get(ReadingMaker.usual(t.s));
+      if (basic) Object.assign(t, { r: basic, sure: true });
       if (y.fixed[t.s]) t.r = y.fixed[t.s];
       for (const rule of y.near) {
         if (rule.s !== t.s) continue;
         const before = text.slice(0, t.start);
         const after = text.slice(t.end);
-        if ((!rule.before || rule.before.test(before)) && (!rule.after || rule.after.test(after))) { t.r = rule.r; break; }
+        if ((!rule.prev || rule.prev.test(prev?.pos || "")) && (!rule.before || rule.before.test(before)) && (!rule.after || rule.after.test(after))) { t.r = rule.r; break; }
       }
       if (t.s.startsWith("日本") && t.r.startsWith("にっぽん")) t.r = `にほん${t.r.slice(4)}`;
       if (t.s === "々" && prev) t.r = prev.r;
       if (t.s === "何" && next && /^[とでなのだ]/.test(next.s)) t.r = "なん";
     });
   }
-  numbers(list) {
+  numbers(list, spans) {
     const y = USER_SETTINGS.yomi;
     const isNum = (t) => /^[〇一二三四五六七八九十百千万億兆]+$/.test(t.s) && (/数/.test(t.pos) || t.s.length === 1);
     const isDigit = (t) => !t.sup && /^[0-9０-９]+([,，][0-9０-９]{3})*$/.test(t.s);
@@ -327,6 +420,8 @@ class ReadingMaker {
       if (!isNum(t) && !isDigit(t)) { out.push(t); continue; }
       let j = i;
       while (j + 1 < list.length && ((isNum(t) && isNum(list[j + 1])) || (isDigit(t) && (isDigit(list[j + 1]) || (/^[,，]$/.test(list[j + 1].s) && list[j + 2] && /^[0-9０-９]{3}$/.test(list[j + 2].s)))))) j++;
+      const fits = (end, r) => ReadingMaker.allows({ s: list.slice(i, end + 1).map((x) => x.s).join(""), start: t.start, end: list[end].end, r }, spans);
+      if (!fits(j, "")) j = i;
       const s = list.slice(i, j + 1).map((x) => x.s).join("");
       const kanji = isNum(t);
       const prevDigit = /[0-9０-９.．・]$/.test(out[out.length - 1]?.s || "");
@@ -334,20 +429,22 @@ class ReadingMaker {
       let used = 0;
       let counter = "";
       for (let k = Math.min(3, list.length - 1 - j); k > 0 && !used; k--) {
-        const c = list.slice(j + 1, j + 1 + k).map((x) => x.s).join("");
+        const group = list.slice(j + 1, j + 1 + k);
+        const c = group.map((x) => x.s).join("");
+        if (k > 1 && spans.some((x) => x.start < group[k - 1].end && x.end > group[0].start) && !ReadingMaker.allows({ s: c, start: group[0].start, end: group[k - 1].end, r: "" }, spans)) continue;
         const known = Object.keys(y.counters).filter((x) => c === x || (k === 1 && c.startsWith(x) && y.counterTail.test(c.slice(x.length)))).sort((a, b) => b.length - a.length)[0];
         if (known || y.special[c]) { used = k; counter = known || c; if (counter !== c) used = 1; }
       }
-      if (v === 1 && counter === "日" && /月$/.test(out[out.length - 1]?.s || "")) {
+      if (v === 1 && counter === "日" && fits(j + used, "ついたち") && /月$/.test(out[out.length - 1]?.s || "")) {
         out.push({ ...t, s: s + counter, end: list[j + used].end, r: "ついたち", pos: "名詞-副詞可能" });
         i = j + used;
         continue;
       }
-      const first = { ...t, s, start: t.start, end: list[j].end, pos: "名詞-数" };
+      const first = { ...t, fit: undefined, s, start: t.start, end: list[j].end, pos: "名詞-数" };
       const read = used && Number.isFinite(v) ? NumberReader.withCounter(v, counter) : null;
-      if (read) {
+      if (read && (!read.whole || fits(j + used, read.whole))) {
         const group = list.slice(j + 1, j + 1 + used);
-        const c = { ...group[0], s: group.map((x) => x.s).join(""), end: group[group.length - 1].end, pos: "名詞-接尾-助数詞" };
+        const c = { ...group[0], fit: undefined, s: group.map((x) => x.s).join(""), end: group[group.length - 1].end, pos: "名詞-接尾-助数詞" };
         const extra = c.s.slice(counter.length);
         const extraRead = extra ? y.tailRead[extra] || extra : "";
         if (read.whole) out.push({ ...first, s: s + c.s, end: c.end, r: read.whole + extraRead, whole: read.whole + extraRead });

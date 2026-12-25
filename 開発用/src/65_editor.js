@@ -3,6 +3,7 @@ class Editor {
   constructor(app) {
     this.app = app;
     this.selected = null;
+    this.picked = [];
     this.drawing = null;
     this.layout = new PaneLayout();
     this.pageView = new PageView(this);
@@ -17,7 +18,9 @@ class Editor {
     const on = (node, name, fn) => { node.addEventListener(name, fn); this.bindings.push([node, name, fn]); };
     on(UI.byId("btn-add-figure"), "click", () => this.startDraw(null));
     on(UI.byId("btn-add-text"), "click", () => this.addText());
-    on(UI.byId("show-readings"), "change", () => { this.commit(); this.listView.refresh({ id: this.selected }); });
+    for (const [id, key] of [["all-ruby", "allRuby"], ["body-only", "bodyOnly"]]) on(UI.byId(id), "change", (e) => { this.commit(); this.app.update({ [key]: e.target.checked || undefined }); });
+    on(UI.byId("style-bar"), "click", (e) => { const n = e.target.closest("button[data-to]"); if (n) this.setStyleType(n.dataset.to); });
+    on(UI.byId("style-loose"), "change", (e) => this.setLoose(e.target.checked));
     const { layer } = this.pageView;
     on(layer, "pointerdown", (e) => this.pointerDown(e));
     on(layer, "pointermove", (e) => this.pointerMove(e));
@@ -26,16 +29,14 @@ class Editor {
     const tools = UI.byId("list-tools");
     on(tools, "pointerdown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
     on(tools, "click", (e) => { const n = e.target.closest("button[data-act]"); if (n) this.act(n.dataset.act); });
-    on(UI.byId("tool-type"), "change", (e) => this.setType(e.target.value));
-    on(UI.byId("pane-list"), "keydown", (e) => this.onKey(e));
     on(list, "pointerdown", (e) => { const n = e.target.closest(".shown"); if (n && e.button === 0 && e.pointerType !== "touch") { e.preventDefault(); this.write(n, e); } });
     on(list, "click", (e) => this.onClick(e));
     on(list, "focusin", (e) => { if (e.target.matches("textarea")) this.select(e.target.closest(".card").dataset.id, "list"); });
     for (const area of [document, UI.byId("pane-list"), UI.byId("pane-page")]) {
       on(area, "pointerdown", (e) => { this.pressed = e.target; });
-      on(area, "click", (e) => { if (Editor.outside(e.target) && Editor.outside(this.pressed)) this.select(null, "list"); });
+      on(area, "click", (e) => { if (Editor.outside(e.target) && Editor.outside(this.pressed)) { this.setPicked([]); this.select(null, "list"); } });
     }
-    on(list, "change", (e) => this.onChange(e));
+    on(list, "change", (e) => { if (e.target.matches("select.kind")) this.setType(e.target.closest(".card").dataset.id, e.target.value); else if (e.target.matches(".pick")) this.pick(e.target.closest(".card").dataset.id); else this.keep(e.target); });
     on(list, "input", (e) => { if (e.target.matches("textarea")) this.typing(e.target); });
     this.sorter = new CardSorter(this);
     on(document, "keydown", (e) => { if (e.key === "Escape") this.escape(); });
@@ -49,14 +50,16 @@ class Editor {
   }
   open() {
     this.pageView.setZoom(1);
-    this.showPage(this.doc.blocks.find((b) => !b.hidden)?.page || 0);
+    UI.byId("style-loose").checked = this.layout.state.loose;
+    this.renderModes();
+    this.showPage(this.doc.blocks.find((b) => this.seen(b))?.page || 0);
   }
   escape() {
     if (this.drawing) this.endDraw();
     this.sorter.cancel();
   }
   static outside(node) {
-    return !node?.closest(".card, .splitter, #page-layer, #list-tools, dialog, button, a, input, select, label, summary");
+    return !node?.closest(".card, .splitter, #page-layer, #list-tools, #style-bar, dialog, button, a, input, select, label, summary");
   }
   gather() {
     for (const p of this.pops) p.close();
@@ -70,14 +73,24 @@ class Editor {
     this.commit();
     this.sorter.cancel();
     this.selected = null;
+    this.picked = [];
     this.endDraw();
     this.pageView.show(page);
     this.listView.show(page);
-    UI.byId("btn-add-figure").disabled = !this.app.pdfData;
+    this.renderModes();
   }
   renderPages() {
-    UI.byId("btn-add-figure").disabled = !this.app.pdfData;
+    this.renderModes();
     this.pageView.render();
+  }
+  renderModes() {
+    UI.byId("all-ruby").checked = !!this.doc.allRuby;
+    UI.byId("body-only").checked = !!this.doc.bodyOnly;
+    UI.byId("btn-add-figure").disabled = !this.app.pdfData || !!this.doc.bodyOnly;
+    this.renderStyle();
+  }
+  seen(b) {
+    return BookDoc.seen(this.doc, b);
   }
   blocksOn(page) {
     return this.doc.blocks.filter((b) => b.page === page);
@@ -150,7 +163,7 @@ class Editor {
     card.tabIndex = -1;
     card.classList.toggle("on", b.id === this.selected);
     const head = UI.el("div", "card-head");
-    const kind = UI.el("span", "kind", b.role === "furniture" && b.hidden ? t.furniture : t.types[Editor.typeOf(b)]);
+    const kind = Editor.isText(b) && !b.hidden ? Editor.kindSelect(b) : UI.el("span", "kind", b.role === "furniture" && b.hidden ? t.furniture : t.types[Editor.typeOf(b)]);
     card.append(head);
     if (b.hidden) {
       card.dataset.hidden = "";
@@ -158,10 +171,13 @@ class Editor {
       return card;
     }
     head.title = t.dragHint;
-    head.append(UI.el("span", "badge", String(no)), kind);
+    const pick = UI.el("input", "pick");
+    pick.type = "checkbox";
+    pick.setAttribute("aria-label", t.pickLabel(no));
+    head.append(pick, UI.el("span", "badge", String(no)), kind);
     if (b.type === "figure" && !b.alt) head.append(UI.el("span", "chip", t.altShort));
-    head.append(this.cardTools(b));
-    const readings = UI.byId("show-readings").checked;
+    head.append(...this.cardTools(b));
+    const readings = !!this.doc.allRuby;
     card.classList.toggle("reading", readings);
     if (b.type === "figure") this.figureBody(card, b);
     else if (b.type === "table") this.tableBody(card, b);
@@ -169,26 +185,41 @@ class Editor {
     if (readings) card.append(this.readings(b));
     return card;
   }
+  static kindSelect(b) {
+    const t = USER_SETTINGS.text;
+    const n = UI.el("select", "kind");
+    n.setAttribute("aria-label", t.kindLabel);
+    n.title = t.kindHint;
+    n.append(...USER_SETTINGS.editor.textTypes.map((k) => { const o = UI.el("option", "", t.types[k]); o.value = k; return o; }));
+    n.value = Editor.typeOf(b);
+    return n;
+  }
   cardTools(b) {
     const t = USER_SETTINGS.text;
     const { here, at } = this.neighbors(b);
-    const off = { up: at === 0, down: at === here.length - 1, merge: !Editor.isText(b) || !Editor.isText(here[at - 1]) };
+    const off = { up: at === 0, down: at === here.length - 1, merge: !Editor.isText(b) || !Editor.isText(here[at - 1]), box: !!this.doc.bodyOnly };
     const box = UI.el("span", "card-tools");
+    const moves = UI.el("span", "card-moves");
+    const grip = UI.el("span", "grip");
+    grip.setAttribute("aria-hidden", "true");
+    for (const [act, [text, title]] of Object.entries(t.cardMoves)) {
+      const n = Editor.button(act, text, title);
+      n.disabled = off[act];
+      moves.append(n);
+    }
+    moves.append(grip);
     for (const [act, [text, title]] of Object.entries(t.cardTools)) {
       const n = Editor.button(act, act === "box" && b.box ? t.boxOut : text, title);
       n.disabled = !!off[act];
       if (act === "box") n.setAttribute("aria-pressed", String(!!b.box));
       box.append(n);
       const above = act === "box" && b.box && this.above(b)?.box;
-      if (above) box.append(Editor.button("box-edge", ...(above === b.box ? t.boxCut : t.boxJoin)));
+      if (above) box.prepend(Editor.button("box-edge", ...(above === b.box ? t.boxCut : t.boxJoin)));
     }
-    const grip = UI.el("span", "grip");
-    grip.setAttribute("aria-hidden", "true");
-    box.append(grip);
-    return box;
+    return [box, moves];
   }
   above(b) {
-    const shown = this.doc.blocks.filter((x) => !x.hidden);
+    const shown = this.doc.blocks.filter((x) => this.seen(x));
     return shown[shown.indexOf(b) - 1];
   }
   static isText(b) {
@@ -233,46 +264,130 @@ class Editor {
     return this.doc?.blocks.find((b) => b.id === this.selected);
   }
   neighbors(b) {
-    const here = this.blocksOn(b.page).filter((x) => !x.hidden);
+    const here = this.blocksOn(b.page).filter((x) => this.seen(x));
     return { here, at: here.indexOf(b) };
   }
   renderTools() {
     const t = USER_SETTINGS.text;
-    const b = this.block;
-    const live = b && !b.hidden ? b : null;
+    const live = this.block && this.seen(this.block) ? this.block : null;
     const bar = UI.byId("list-tools");
-    const type = UI.byId("tool-type");
-    const no = UI.byId("tool-no");
-    const at = live ? this.neighbors(live).at : -1;
+    const group = this.picked.length > 0;
     const kind = !live || Editor.isText(live) ? "text" : live.type;
-    for (const n of bar.querySelectorAll("[data-for]")) n.hidden = n.dataset.for !== kind;
-    for (const n of bar.querySelectorAll("button")) n.disabled = !live;
-    no.textContent = live ? at + 1 : "–";
-    type.disabled = !live;
-    if (!live) { type.replaceChildren(UI.el("option", "", b ? t.hiddenPicked : t.unpicked)); return; }
-    no.dataset.type = live.type;
-    const kinds = kind === "text" ? ["heading1", "heading2", "heading3", "para", "note"] : [kind];
-    type.replaceChildren(...kinds.map((k) => { const o = UI.el("option", "", t.types[k]); o.value = k; return o; }));
-    type.value = Editor.typeOf(live);
-    type.disabled = kinds.length < 2;
-    if (!this.app.pdfData) for (const n of bar.querySelectorAll('[data-act="recut"], [data-act="to-image"]')) n.disabled = true;
+    for (const n of bar.querySelectorAll("[data-for]")) n.hidden = n.dataset.for !== (group ? "group" : kind);
+    for (const n of bar.querySelectorAll("button")) n.disabled = !live && !group;
+    if (group) {
+      const { here } = this.neighbors({ page: this.page });
+      const at = here.findIndex((b) => b.id === this.picked[0]);
+      const end = at + this.picked.length;
+      UI.byId("group-note").textContent = t.pickedNote(at + 1, end);
+      bar.querySelector('[data-act="group-up"]').disabled = at === 0;
+      bar.querySelector('[data-act="group-down"]').disabled = end === here.length;
+    }
+    if (!this.app.pdfData) for (const n of bar.querySelectorAll('[data-act="recut"], [data-act="whole"], [data-act="to-image"]')) n.disabled = true;
+    if (live?.type === "figure") bar.querySelector('[data-act="whole"]').textContent = live.whole ? t.cutBare : t.cutWhole;
+    this.renderStyle();
+  }
+  // GROUP
+  static runOf(ids, order) {
+    const at = ids.map((id) => order.indexOf(id)).sort((a, b) => a - b);
+    return at.length && at[0] >= 0 && at.every((n, i) => !i || n === at[i - 1] + 1) ? at.map((n) => order[n]) : [];
+  }
+  setPicked(ids) {
+    if (!ids.length && !this.picked.length) return;
+    this.picked = ids;
+    this.listView.markPicked();
+    this.renderTools();
+  }
+  pick(id) {
+    const order = this.listView.order();
+    const next = this.picked.includes(id) ? this.picked.filter((x) => x !== id) : [...this.picked, id];
+    this.setPicked(Editor.runOf(next, order));
+  }
+  pickTo(id) {
+    const order = this.listView.order();
+    const at = order.indexOf(id);
+    const [first, last] = this.picked.length ? [order.indexOf(this.picked[0]), order.indexOf(this.picked.at(-1))] : [order.indexOf(this.selected), order.indexOf(this.selected)];
+    this.setPicked(first < 0 ? [id] : order.slice(Math.min(first, at), Math.max(last, at) + 1));
+  }
+  groupOf(id) {
+    return this.picked.includes(id) ? this.picked : [id];
+  }
+  // STYLE
+  setLoose(loose) {
+    this.layout.set({ loose });
+    UI.byId("style-loose").checked = loose;
+    this.renderStyle();
+  }
+  get likeBlocks() {
+    const { block } = this;
+    return block?.style ? this.doc.blocks.filter((b) => !b.hidden && Editor.isText(b) && BookDoc.sameStyle(b.style, block.style, this.layout.state.loose)) : [];
+  }
+  renderStyle() {
+    const t = USER_SETTINGS.text;
+    const { block } = this;
+    const text = Editor.isText(block);
+    const like = this.likeBlocks;
+    const s = text && block.style;
+    UI.byId("style-name").textContent = s ? t.styleName(s) : text ? t.styleNone : t.styleHint;
+    UI.byId("style-name").title = UI.byId("style-name").textContent;
+    UI.byId("style-name").classList.toggle("muted", !s);
+    UI.byId("style-count").textContent = s ? t.styleCount(like.length) : "";
+    const kinds = new Set(like.map(Editor.typeOf));
+    for (const n of UI.byId("style-bar").querySelectorAll("button[data-to]")) {
+      n.disabled = !like.length;
+      n.setAttribute("aria-pressed", String(kinds.size === 1 && kinds.has(n.dataset.to)));
+    }
+  }
+  setStyleType(to) {
+    this.commit();
+    this.setTypes(this.likeBlocks, to);
+  }
+  setTypes(list, to) {
+    const like = new Set(list);
+    const kind = (b) => (to === "auto" ? b.auto : to);
+    if (!like.size) return;
+    this.app.update({ blocks: this.doc.blocks.map((b) => (like.has(b) && kind(b) ? { ...b, level: undefined, ...Editor.typeChange(kind(b)) } : b)) }, { id: this.selected });
+    this.app.notice(to === "auto" ? USER_SETTINGS.text.styleBack(like.size) : USER_SETTINGS.text.styleDone(like.size, USER_SETTINGS.text.types[to]), false, true);
+  }
+  static typeChange(v) {
+    return /^heading/.test(v) ? { type: "heading", level: Number(v.slice(-1)) } : { type: v };
   }
   readings(b) {
     const box = UI.el("div", "tokens");
     const add = (text, field, row, col) => {
       if (!text) return;
       const line = UI.el("p");
+      const chars = Markup.parse(text).flatMap((r) => r.t.split("").map(() => r));
+      const dress = (run, node) => {
+        if (!run?.b && !run?.sup) return node;
+        const n = UI.el(run.sup ? "sup" : "b");
+        n.append(node);
+        return n;
+      };
       for (const k of this.app.maker.tokens(Markup.parse(text), this.doc.words, this.app.maker.bookOf(this.doc))) {
-        if (!TextTool.hasKanji(k.s) && !k.r) { line.append(k.s); continue; }
+        if (k.sup || (!TextTool.hasKanji(k.s) && !k.r)) {
+          for (let i = k.start; i < k.end;) {
+            let z = i;
+            while (z < k.end && chars[z] === chars[i]) z++;
+            line.append(dress(chars[i], k.s.slice(i - k.start, z - k.start)));
+            i = z;
+          }
+          continue;
+        }
         const btn = UI.el("button", "token");
         btn.type = "button";
         btn.dataset.act = "token";
         btn.dataset.src = k.src || "";
         Object.assign(btn.dataset, { s: k.s, r: k.r || "", start: k.start, end: k.end, field, row: row ?? "", col: col ?? "" });
-        const ruby = UI.el("ruby", "", k.s);
-        ruby.append(UI.el("rt", "", k.r || USER_SETTINGS.text.unread));
-        btn.append(ruby);
-        line.append(btn);
+        const parts = [{ t: k.s, r: {} }];
+        if (k.r) TextTool.placeRuby(parts, k.r);
+        for (const x of parts[0].full || [{ t: k.s, r: k.r || USER_SETTINGS.text.unread }]) {
+          if (!x.r) { btn.append(x.t); continue; }
+          const ruby = UI.el("ruby", "", x.t);
+          ruby.append(UI.el("rt", "", x.r));
+          btn.append(ruby);
+        }
+        line.append(dress(chars[k.start], btn));
       }
       box.append(line);
     };
@@ -284,11 +399,14 @@ class Editor {
   refresh(focus) {
     if (!this.doc) return;
     this.pageView.renderLayer();
-    if (focus?.quiet && !UI.byId("show-readings").checked) this.listView.sync(); else this.listView.refresh(focus);
+    this.renderModes();
+    if (focus?.quiet) this.listView.sync(focus.quiet); else this.listView.refresh(focus);
   }
   select(id, from) {
+    this.cursor = id || this.selected || this.cursor;
     if (this.selected === id && from !== "page") return;
     this.commit();
+    if (id && !this.picked.includes(id)) this.setPicked([]);
     this.selected = id;
     this.listView.mark(id);
     if (from === "page") this.listView.reveal(id);
@@ -297,9 +415,6 @@ class Editor {
     if (from !== "page") this.pageView.reveal();
   }
   // CHANGES
-  onChange(e) {
-    this.keep(e.target);
-  }
   dirty(area) {
     const b = this.doc?.blocks.find((x) => x.id === area.closest(".card")?.dataset.id);
     return !!b && Markup.lines(area.value) !== Editor.valueOf(b, { ...area.dataset, name: area.name });
@@ -314,10 +429,9 @@ class Editor {
   commit() {
     if (this.selected && this.doc) this.listView.cardOf(this.selected)?.querySelectorAll("textarea").forEach((a) => this.keep(a));
   }
-  setType(v) {
-    const id = this.selected;
+  setType(id, v) {
     this.commit();
-    this.app.updateBlock(id, /^heading/.test(v) ? { type: "heading", level: Number(v.slice(-1)) } : { type: v });
+    this.app.updateBlock(id, { level: undefined, ...Editor.typeChange(v) });
   }
   write(node, e) {
     const { id } = node.closest(".card").dataset;
@@ -346,14 +460,80 @@ class Editor {
     }
     return n;
   }
+  // KEYBOARD
+  static typed(node) {
+    return node.tagName === "INPUT" && node.type !== "checkbox";
+  }
   onKey(e) {
-    if (e.key === "Enter" && !e.isComposing && e.target.matches(".card textarea") && e.target.selectionStart === e.target.selectionEnd) {
-      const pos = Markup.breakAt(e.target.value, e.target.selectionStart);
-      if (pos !== e.target.selectionStart) e.target.setSelectionRange(pos, pos);
+    if (e.isComposing || !this.doc || this.app.activity.busy || UI.byId("view-edit").hidden || [...UI.docs].some((d) => d.querySelector("dialog[open]"))) return;
+    const run = (job) => { e.preventDefault(); job(); };
+    const { keys } = USER_SETTINGS;
+    const ctrl = e.ctrlKey || e.metaKey;
+    const area = e.target.matches?.(".card textarea") ? e.target : null;
+    const free = !area && !Editor.typed(e.target) && e.target.tagName !== "SELECT";
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    const some = this.block || this.picked.length;
+    if (e.key === "Escape") {
+      if (this.drawing || this.sorter.id) return;
+      area?.blur();
+      this.setPicked([]);
+      this.select(null, "list");
+    } else if (ctrl && !e.altKey) {
+      if (keys.app[e.code] && !e.shiftKey) run(() => { this.commit(); UI.byId(keys.app[e.code]).click(); });
+      else if (e.key.toLowerCase() === "b" && some) run(() => this.press("bold"));
+      else if (e.key.toLowerCase() === "a" && free) run(() => this.setRange(this.listView.order()));
+    } else if (e.altKey && !ctrl) {
+      if (e.shiftKey) { if (step) run(() => this.stepTo(step, true)); return; }
+      const turn = { PageUp: -1, PageDown: 1 }[e.key];
+      if (turn) run(() => { if (this.clamp(this.page + turn) !== this.page) this.showPage(this.page + turn); });
+      else if (some && keys.block[e.code]) run(() => this.setKinds(keys.block[e.code]));
+      else if (some && keys.alt[e.code]) run(() => this.press(keys.alt[e.code]));
+    } else if (area) {
+      if (e.key !== "Enter" || area.selectionStart !== area.selectionEnd) return;
+      const pos = Markup.breakAt(area.value, area.selectionStart);
+      if (pos !== area.selectionStart) area.setSelectionRange(pos, pos);
+    } else if (free && step) run(() => this.stepTo(step, e.shiftKey));
+    else if (free && e.key === "Delete" && some) run(() => this.press("hide"));
+    else if (e.key === "Enter" && this.block && !e.target.closest?.("button, a, input, select, summary")) run(() => this.listView.cardOf(this.selected)?.querySelector("textarea")?.focus());
+  }
+  press(name) {
+    if (this.picked.length > 1 && !USER_SETTINGS.keys.many.includes(name)) return;
+    const block = this.block || this.doc.blocks.find((b) => b.id === this.picked[0]);
+    const btn = this.listView.cardOf(block?.id)?.querySelector(`.card-head [data-act="${name}"]`);
+    if (/^(merge|box|box-edge)$/.test(name) && (!btn || btn.disabled)) return;
+    if (!this.block) this.selected = block.id;
+    this.act(name);
+  }
+  stepTo(step, extend) {
+    const order = this.listView.order();
+    if (!order.length) return;
+    const from = order.indexOf(this.picked.includes(this.cursor) ? this.cursor : this.selected || this.picked.at(step > 0 ? -1 : 0));
+    const seen = order.includes(this.cursor) ? order.indexOf(this.cursor) : this.listView.firstSeen();
+    const at = from < 0 ? seen : Math.min(order.length - 1, Math.max(0, from + step));
+    if (extend) {
+      const ends = [this.picked[0], this.picked.at(-1)];
+      if (!this.picked.length) this.anchor = order[from < 0 ? at : from];
+      else if (!ends.includes(this.anchor) || !ends.includes(this.cursor)) this.anchor = step > 0 ? ends[0] : ends[1];
+      const start = order.indexOf(this.anchor);
+      this.setPicked(order.slice(Math.min(start, at), Math.max(start, at) + 1));
+    } else {
+      this.setPicked([]);
+      this.select(order[at], "list");
     }
-    const act = e.altKey && !e.ctrlKey ? { ArrowUp: "up", ArrowDown: "down" }[e.key] : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" ? "bold" : null;
-    if (act && this.block) { e.preventDefault(); this.act(act); }
-    if (e.key === "Escape" && !this.drawing && !this.sorter.id && this.selected && !e.isComposing) this.select(null, "list");
+    this.cursor = order[at];
+    const card = this.listView.cardOf(this.cursor);
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: "nearest" });
+  }
+  setRange(ids) {
+    this.setPicked(ids);
+    this.anchor = ids[0];
+    this.cursor = ids.at(-1);
+  }
+  setKinds(to) {
+    this.commit();
+    const ids = this.picked.length ? this.picked : [this.selected];
+    this.app.update({ blocks: this.doc.blocks.map((b) => (ids.includes(b.id) && Editor.isText(b) ? { ...b, level: undefined, ...Editor.typeChange(to) } : b)) }, { id: this.selected });
   }
   setCell(b, row, col, t) {
     this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i === row ? r.map((c, k) => (k === col ? { ...c, t } : c)) : r)) }, true);
@@ -366,7 +546,7 @@ class Editor {
       this.app.update({ seq, blocks: list.map((x, i) => (x === b ? { ...x, box: undefined } : x.box === b.box && i > at ? { ...x, box: `s${seq}` } : x)) });
       return;
     }
-    const shown = this.doc.blocks.filter((x) => !x.hidden);
+    const shown = this.doc.blocks.filter((x) => this.seen(x));
     const at = shown.indexOf(b);
     const box = shown[at - 1]?.box || shown[at + 1]?.box || `s${this.doc.seq + 1}`;
     this.app.update({ seq: this.doc.seq + 1, blocks: this.doc.blocks.map((x) => (x === b ? { ...x, box } : x)) });
@@ -377,43 +557,61 @@ class Editor {
     const box = above === b.box ? `s${seq}` : above;
     this.app.update({ seq, blocks: this.doc.blocks.map((x, i) => (i >= from && x.box === b.box ? { ...x, box } : x)) });
   }
-  moveBlock(id, beforeId) {
-    const list = [...this.doc.blocks];
-    const from = list.findIndex((b) => b.id === id);
-    const [b] = list.splice(from, 1);
-    const at = beforeId ? list.findIndex((x) => x.id === beforeId) : list.reduce((n, x, i) => (x.page === b.page && !x.hidden ? i + 1 : n), 0);
-    const near = (x) => x.page === b.page && !x.hidden;
-    list.splice(at, 0, { ...b, box: Editor.boxBetween(b, list.slice(0, at).findLast(near), list.slice(at).find(near)) });
-    this.app.update({ blocks: list }, { id });
+  moveBlocks(ids, beforeId) {
+    const group = this.doc.blocks.filter((b) => ids.includes(b.id));
+    const list = this.doc.blocks.filter((b) => !group.includes(b));
+    const near = (x) => x.page === group[0].page && this.seen(x);
+    const at = beforeId ? list.findIndex((x) => x.id === beforeId) : list.reduce((n, x, i) => (x.page === group[0].page && !x.hidden ? i + 1 : n), 0);
+    const boxes = Editor.boxesOf(group, list.slice(0, at).findLast(near), list.slice(at).find(near), list);
+    list.splice(at, 0, ...group.map((b, i) => ({ ...b, box: boxes[i] })));
+    this.app.update({ blocks: list }, { id: ids[0] });
   }
-  static boxBetween(b, prev, next) {
-    if (prev?.box && prev.box === next?.box) return prev.box;
-    return b.box && (prev?.box === b.box || next?.box === b.box) ? b.box : undefined;
+  static boxesOf(group, prev, next, others) {
+    if (prev?.box && prev.box === next?.box) return group.map(() => prev.box);
+    return group.map((b, i) => {
+      if (!b.box) return undefined;
+      if (group.length > 1 && !others.some((x) => x.box === b.box)) return b.box;
+      const before = prev?.box === b.box && group.slice(0, i).every((x) => x.box === b.box);
+      const after = next?.box === b.box && group.slice(i).every((x) => x.box === b.box);
+      return before || after ? b.box : undefined;
+    });
   }
   onClick(e) {
     const btn = e.target.closest("button[data-act]");
     const card = e.target.closest(".card");
     if (!card) return;
     const b = this.doc.blocks.find((x) => x.id === card.dataset.id);
+    if (e.shiftKey && !btn && this.seen(b) && e.target.closest(".card-head")) { e.preventDefault(); this.pickTo(b.id); return; }
+    if (e.target.matches(".pick")) return;
     if (btn?.dataset.act === "token") this.openToken(b, btn);
     else if (btn?.dataset.act === "show") { this.selected = b.id; this.app.updateBlock(b.id, { hidden: undefined, role: undefined }); }
     else this.select(card.dataset.id, "list");
-    if (btn?.closest(".card-tools")) this.act(btn.dataset.act);
+    if (btn?.closest(".card-tools, .card-moves")) this.act(btn.dataset.act);
   }
   act(name) {
     const area = this.listView.cardOf(this.selected)?.querySelector('textarea[name="text"]');
     const from = area?.selectionStart;
     const to = area?.selectionEnd;
     this.commit();
-    const b = this.block;
+    if (name === "group-off") { this.setPicked([]); return; }
+    const move = /(up|down)$/.exec(name)?.[0];
+    const b = (/^group/.test(name) || (move && !this.block) ? null : this.block) || this.doc.blocks.find((x) => x.id === this.picked[0]);
     if (!b) return;
     const { here, at } = this.neighbors(b);
-    if (/^(up|down)$/.test(name)) this.listView.hold = b.id;
+    if (at < 0) return;
+    if (move) {
+      const ids = this.groupOf(b.id);
+      const first = here.findIndex((x) => x.id === ids[0]);
+      const last = first + ids.length - 1;
+      if (move === "up" ? first < 1 : last > here.length - 2) return;
+      this.listView.hold = b.id;
+      this.moveBlocks(ids, move === "up" ? here[first - 1].id : here[last + 2]?.id);
+      this.listView.cardOf(b.id)?.focus({ preventScroll: true });
+      return;
+    }
     if (name === "bold" && !Editor.isText(b)) return;
     const acts = {
-      up: () => { if (at > 0) this.moveBlock(b.id, here[at - 1].id); },
-      down: () => { if (at < here.length - 1) this.moveBlock(b.id, here[at + 2]?.id); },
-      hide: () => { this.selected = null; this.app.update({ blocks: this.doc.blocks.map((x) => (x === b ? { ...b, hidden: true } : x)) }); this.app.notice(USER_SETTINGS.text.hid); },
+      hide: () => { const ids = this.groupOf(b.id); this.cursor = here[here.findIndex((x) => x.id === ids.at(-1)) + 1]?.id; this.selected = null; this.app.update({ blocks: this.doc.blocks.map((x) => (ids.includes(x.id) ? { ...x, hidden: true } : x)) }); this.app.notice(USER_SETTINGS.text.hid(ids.length), false, true); },
       split: () => this.split(b, from),
       merge: () => this.merge(b, here[at - 1]),
       bold: () => this.wrap(b, from, to, "bold"),
@@ -421,11 +619,11 @@ class Editor {
       box: () => this.setBox(b, !b.box),
       "box-edge": () => this.setBoxEdge(b, this.above(b).box),
       recut: () => this.startDraw(b.id),
+      whole: () => this.setWhole(b),
       "to-image": () => this.tableToImage(b),
       "head-row": () => this.app.updateBlock(b.id, { rows: b.rows.map((r, i) => (i ? r : r.map((c) => ({ ...c, h: !b.rows[0].every((x) => x.h) })))) })
     };
     acts[name]?.();
-    if (/^(up|down)$/.test(name)) this.listView.cardOf(b.id)?.focus({ preventScroll: true });
   }
   need(kind) {
     this.app.notice(USER_SETTINGS.text.needPick[kind]);
@@ -455,10 +653,13 @@ class Editor {
       const made = `｜${picked}《${r}》`;
       text = s.slice(0, from) + made + s.slice(to);
       size = made.length;
-    } else if (/^\*\*[^*]*\*\*$/.test(picked)) { text = s.slice(0, from) + picked.slice(2, -2) + s.slice(to); size -= 4; }
-    else if (s.slice(from - 2, from) === "**" && s.slice(to, to + 2) === "**") { text = s.slice(0, from - 2) + picked + s.slice(to + 2); shift = -2; }
-    else if (/\*/.test(picked)) { this.need(kind); return; }
-    else { text = `${s.slice(0, from)}**${picked}**${s.slice(to)}`; shift = 2; }
+    } else {
+      const made = Markup.toggleBold(s, from, to);
+      if (!made) { this.need(kind); return; }
+      ({ text } = made);
+      shift = made.from - from;
+      size = made.to - made.from;
+    }
     this.app.updateBlock(b.id, { text });
     const area = this.listView.cardOf(b.id)?.querySelector('textarea[name="text"]');
     area?.focus({ preventScroll: true });
@@ -547,27 +748,129 @@ class Editor {
     const { id } = this.drawing;
     this.endDraw();
     if (r.w < USER_SETTINGS.figure.minDrag || r.h < USER_SETTINGS.figure.minDrag) return;
-    const asset = await this.addAsset(r);
-    if (id) this.app.updateBlock(id, { asset, regions: [r] });
+    const { asset, whole } = await this.addAsset(r, { own: this.doc.blocks.find((b) => b.id === id), drawn: true });
+    if (id) this.app.updateBlock(id, { asset, whole, regions: [r] });
     else {
       const fresh = this.app.nextId();
-      this.insert({ id: fresh, type: "figure", page: r.p, regions: [r], asset });
+      this.insert({ id: fresh, type: "figure", page: r.p, regions: [r], asset, whole });
       this.select(fresh, "page");
     }
   }
-  async addAsset(r) {
-    const key = `u${Date.now().toString(36)}`;
-    this.app.assets.set(key, await this.app.cutter.cut(this.doc.source.from + r.p, r));
-    return key;
+  async addAsset(r, how) {
+    const asset = `u${Date.now().toString(36)}`;
+    const made = await this.app.cutter.make(this.doc.source.from + r.p, r, { blocks: this.doc.blocks, ...how });
+    this.app.assets.set(asset, made.image);
+    return { asset, whole: made.whole || undefined };
+  }
+  async setWhole(b) {
+    this.app.updateBlock(b.id, await this.addAsset(b.regions[0], { own: b, whole: !b.whole }));
   }
   async tableToImage(b) {
-    const asset = await this.addAsset(b.regions[0]);
-    this.app.updateBlock(b.id, { type: "figure", asset, rows: undefined, inner: b.rows.flat().map((c) => Markup.plain(c.t)).filter(Boolean).join(" ") });
+    const { asset } = await this.addAsset(b.regions[0], { own: b, whole: true });
+    this.app.updateBlock(b.id, { type: "figure", asset, whole: true, rows: undefined, inner: b.rows.flat().map((c) => Markup.plain(c.t)).filter(Boolean).join(" ") });
   }
   destroy() {
     this.sorter.destroy();
     this.splitter.destroy();
     for (const x of [...this.pops, this.pageView, this.listView]) x.destroy();
+    for (const [node, name, fn] of this.bindings) node.removeEventListener(name, fn);
+  }
+}
+
+// ===== STYLE PANEL =====
+class StylePanel {
+  constructor(app) {
+    this.app = app;
+    this.dialog = UI.byId("style-dialog");
+    this.bindings = [];
+    const on = (node, name, fn) => { node.addEventListener(name, fn); this.bindings.push([node, name, fn]); };
+    on(UI.byId("btn-styles"), "click", (e) => this.open(e.currentTarget.ownerDocument));
+    on(UI.byId("list-loose"), "change", (e) => { app.editor.setLoose(e.target.checked); this.refresh(); });
+    on(UI.byId("style-body"), "change", (e) => this.change(e.target));
+    on(UI.byId("style-body"), "click", (e) => this.jump(e));
+  }
+  open(doc) {
+    this.app.editor.commit();
+    doc.body.append(this.dialog);
+    this.dialog.showModal();
+    this.refresh();
+  }
+  collect() {
+    const { loose } = this.app.editor.layout.state;
+    const rows = [];
+    for (const b of this.app.doc.blocks) {
+      if (b.hidden || !b.style || !Editor.isText(b)) continue;
+      const row = rows.find((r) => BookDoc.sameStyle(r.style, b.style, loose));
+      if (row) row.blocks.push(b); else rows.push({ style: b.style, blocks: [b] });
+    }
+    for (const r of rows) r.chars = r.blocks.reduce((n, b) => n + Markup.plain(b.text).length, 0);
+    const all = rows.reduce((n, r) => n + r.chars, 0);
+    const weight = (r) => r.chars * r.style.size ** 2;
+    const most = rows.reduce((a, r) => (!a || weight(r) > weight(a) ? r : a), null);
+    for (const r of rows) Object.assign(r, { share: all ? r.chars / all : 0, most: r === most });
+    return rows.sort((a, b) => b.style.size - a.style.size || b.blocks.length - a.blocks.length);
+  }
+  refresh() {
+    if (!this.dialog.open) return;
+    const t = USER_SETTINGS.text;
+    const { loose } = this.app.editor.layout.state;
+    const top = this.dialog.querySelector(".word-scroll").scrollTop;
+    const at = this.dialog.ownerDocument.activeElement?.closest("select[data-row]")?.dataset.row;
+    this.rows = this.collect();
+    UI.byId("list-loose").checked = loose;
+    UI.byId("style-total").textContent = t.styleTotal(this.rows.length);
+    UI.byId("style-body").replaceChildren(...this.rows.map((r, i) => this.row(r, i, loose)));
+    UI.byId("style-none").hidden = this.rows.length > 0;
+    this.dialog.querySelector(".word-scroll").scrollTop = top;
+    if (at !== undefined) this.dialog.querySelector(`select[data-row="${at}"]`)?.focus();
+  }
+  row({ style, blocks, share, most }, i, loose) {
+    const t = USER_SETTINGS.text;
+    const { textTypes, styleExample } = USER_SETTINGS.editor;
+    const kinds = textTypes.map((k) => [k, blocks.filter((b) => BookDoc.kindOf(b) === k).length]).filter(([, n]) => n);
+    const known = blocks.filter((b) => b.auto);
+    const hand = known.filter((b) => b.auto !== BookDoc.kindOf(b)).length;
+    const judge = known.length < blocks.length && !hand ? "none" : !hand ? "auto" : hand === blocks.length ? "hand" : "part";
+    const name = UI.el("td", "style-cell");
+    name.append(UI.el("b", "", style.font), UI.el("span", "muted", t.styleSpec(style, loose)));
+    if (most) name.firstChild.append(" ", UI.el("span", "most", t.styleMost));
+    name.lastChild.append(`　${t.styleShare(share)}`);
+    const example = UI.el("td", "example");
+    const link = UI.el("button", "link", TextTool.shorten(Markup.plain(blocks[0].text).replace(/\n/g, " "), styleExample));
+    link.type = "button";
+    link.dataset.id = blocks[0].id;
+    link.title = t.styleJump;
+    example.append(link);
+    const select = UI.el("select");
+    select.dataset.row = i;
+    select.setAttribute("aria-label", t.styleSelect(style.font, style.size));
+    const option = (value, text, off) => { const o = UI.el("option", "", text); o.value = value; o.disabled = !!off; return o; };
+    if (kinds.length > 1) select.append(option("", t.styleMixed, true));
+    select.append(...textTypes.map((k) => option(k, t.types[k])), option("auto", t.styleAuto, !hand));
+    select.value = kinds.length > 1 ? "" : kinds[0][0];
+    const now = UI.el("td", "style-now");
+    now.append(select);
+    if (kinds.length > 1) now.append(UI.el("span", "muted", kinds.map(([k, n]) => `${t.types[k]} ${n}`).join("、")));
+    const mark = UI.el("td");
+    mark.append(UI.el("span", `judge ${judge}`, t.judge[judge](hand)));
+    const tr = UI.el("tr");
+    tr.append(name, example, UI.el("td", "num", String(blocks.length)), now, mark);
+    return tr;
+  }
+  change(select) {
+    const row = this.rows[Number(select.dataset.row)];
+    if (row && select.value) this.app.editor.setTypes(row.blocks, select.value);
+  }
+  jump(e) {
+    const btn = e.target.closest("button[data-id]");
+    const b = btn && this.app.doc.blocks.find((x) => x.id === btn.dataset.id);
+    if (!b) return;
+    this.dialog.close();
+    this.app.editor.showPage(b.page);
+    this.app.editor.select(b.id, "page");
+    this.app.editor.pageView.reveal();
+  }
+  destroy() {
     for (const [node, name, fn] of this.bindings) node.removeEventListener(name, fn);
   }
 }
@@ -579,21 +882,22 @@ class WordPanel {
     this.dialog = UI.byId("word-dialog");
     this.bindings = [];
     const on = (node, name, fn) => { node.addEventListener(name, fn); this.bindings.push([node, name, fn]); };
-    on(UI.byId("btn-words"), "click", () => { this.dialog.showModal(); this.refresh(); });
+    on(UI.byId("btn-words"), "click", () => { UI.byId("word-new-note").textContent = USER_SETTINGS.text.wordHint; if (this.added) UI.byId("word-filter").value = "check"; this.added = false; this.dialog.showModal(); this.refresh(); });
     on(UI.byId("word-filter"), "change", () => this.render());
     on(UI.byId("word-search"), "input", () => this.render());
     on(UI.byId("word-body"), "change", (e) => this.change(e));
+    on(UI.byId("word-add"), "submit", (e) => this.add(e));
     on(UI.byId("word-body"), "click", (e) => this.jump(e));
   }
   static collect(app) {
     const map = new Map();
     const { doc, maker } = app;
     for (const b of doc.blocks) {
-      if (b.hidden) continue;
+      if (!BookDoc.seen(doc, b)) continue;
       for (const text of BookDoc.texts(b)) {
         const plain = Markup.plain(text);
         for (const k of maker.tokens(Markup.parse(text), doc.words, maker.bookOf(doc))) {
-          if (!TextTool.hasKanji(k.s) || /^名詞-数/.test(k.pos)) continue;
+          if (!TextTool.hasKanji(k.s) || /^名詞-数/.test(k.pos) || (k.sup && k.s === USER_SETTINGS.termMark)) continue;
           const key = `${k.s}|${k.r}`;
           const e = map.get(key) || map.set(key, { s: k.s, r: k.r, src: k.src || "", n: 0, id: b.id, page: b.page, text: plain, start: k.start, end: k.end }).get(key);
           e.n++;
@@ -648,6 +952,22 @@ class WordPanel {
     const words = { ...this.app.doc.words };
     if (r) words[s] = r; else delete words[s];
     this.app.update({ words });
+  }
+  add(e) {
+    e.preventDefault();
+    const t = USER_SETTINGS.text;
+    const [word, reading] = ["word-new", "word-new-reading"].map((id) => UI.byId(id));
+    const s = word.value.replace(/[\s　]/g, "");
+    const r = TextTool.hiragana(reading.value.replace(/[\s　《》｜]/g, ""));
+    if (!TextTool.hasKanji(s) || !/^[ぁ-ゖー]+$/.test(r)) { UI.byId("word-new-note").textContent = t.wordNeed; return; }
+    this.added = true;
+    UI.byId("word-filter").value = "fixed";
+    UI.byId("word-search").value = "";
+    this.app.update({ words: { ...this.app.doc.words, [s]: r } });
+    const n = this.items.filter((x) => x.s === s).reduce((sum, x) => sum + x.n, 0);
+    UI.byId("word-new-note").textContent = n ? t.wordAdded(s, r, n) : t.wordUnused(s);
+    word.value = reading.value = "";
+    word.focus();
   }
   jump(e) {
     const btn = e.target.closest("button[data-id]");
@@ -715,7 +1035,7 @@ class OutputPanel {
     node.scrollIntoView();
   }
   followPage(page) {
-    const first = this.app.doc.blocks.find((b) => b.page === page && !b.hidden);
+    const first = this.app.doc.blocks.find((b) => b.page === page && BookDoc.seen(this.app.doc, b));
     if (first) this.follow(first.id);
   }
   onScroll() {
@@ -723,12 +1043,15 @@ class OutputPanel {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.track(), USER_SETTINGS.compareMs.track);
   }
+  topBlock(book) {
+    const { doc } = this.app;
+    return doc.blocks.find((b) => { const n = BookDoc.seen(doc, b) && book?.getElementById(b.id); return n && n.getBoundingClientRect().bottom > USER_SETTINGS.compareMs.edge; });
+  }
   track() {
     const { book } = this;
     const { doc, editor } = this.app;
     if (!book || !doc) return;
-    const edge = USER_SETTINGS.compareMs.edge;
-    const now = doc.blocks.find((b) => { const n = !b.hidden && book.getElementById(b.id); return n && n.getBoundingClientRect().bottom > edge; });
+    const now = this.topBlock(book);
     if (!now) return;
     if (now.page !== editor.page) editor.showPage(now.page);
     editor.pageView.mark(now.id);
@@ -736,12 +1059,17 @@ class OutputPanel {
   close() {
     if (!UI.byId("preview-dialog").open) return;
     clearTimeout(this.timer);
+    const now = this.topBlock(UI.byId("preview-frame").contentDocument);
     UI.byId("preview-dialog").close();
     this.arrange();
     UI.byId("preview-frame").onload = null;
     UI.byId("preview-frame").removeAttribute("srcdoc");
     document.body.classList.remove("previewing");
     this.app.renderSteps();
+    if (!now || !this.entry || now.id === this.entry) return;
+    const { editor } = this.app;
+    if (now.page !== editor.page) editor.showPage(now.page);
+    editor.select(now.id, "page");
   }
   build(doc) {
     return this.app.exporter.build(doc, this.app.assets);
@@ -749,14 +1077,18 @@ class OutputPanel {
   async preview() {
     const { app } = this;
     if (UI.byId("preview-dialog").open) return;
+    app.notice("");
     app.showEdit();
     await app.activity.run(USER_SETTINGS.text.actBuild, async () => {
       await new Promise((r) => setTimeout(r, 0));
-      const near = app.doc.blocks.find((b) => b.page >= app.editor.page && !b.hidden);
+      const { block } = app.editor;
+      const near = block && BookDoc.seen(app.doc, block) ? block : app.doc.blocks.find((b) => b.page >= app.editor.page && BookDoc.seen(app.doc, b));
+      this.entry = null;
       const html = this.build(app.doc);
       const frame = UI.byId("preview-frame");
       frame.onload = () => {
         if (near) frame.contentDocument?.getElementById(near.id)?.scrollIntoView();
+        this.entry = this.topBlock(frame.contentDocument)?.id;
         frame.contentWindow.addEventListener("scroll", () => this.onScroll(), { passive: true });
         this.track();
       };
@@ -775,9 +1107,22 @@ class OutputPanel {
   open() {
     const t = USER_SETTINGS.text;
     const { doc } = this.app;
-    const alts = doc.blocks.filter((b) => b.type === "figure" && !b.hidden && !b.alt).length;
-    const doubt = new Set(WordPanel.collect(this.app).filter((e) => e.check).map((e) => e.s)).size;
-    UI.byId("export-checks").replaceChildren(UI.el("li", "", alts ? t.altLeft(alts) : t.altDone), ...(doubt ? [UI.el("li", "", t.doubtLeft(doubt))] : []));
+    const alts = doc.blocks.filter((b) => b.type === "figure" && BookDoc.seen(doc, b) && !b.alt);
+    const doubt = WordPanel.collect(this.app).filter((e) => e.check).length;
+    const row = (text, name, go) => {
+      const li = UI.el("li");
+      const btn = UI.el("button", "small", name);
+      btn.type = "button";
+      btn.addEventListener("click", () => { UI.byId("export-dialog").close(); this.close(); go(); });
+      li.append(UI.el("span", "", text), btn);
+      return li;
+    };
+    const { editor } = this.app;
+    const rows = [
+      ...(alts.length ? [row(t.altLeft(alts.length), t.altOpen, () => { editor.showPage(alts[0].page); editor.select(alts[0].id, "page"); })] : []),
+      ...(doubt ? [row(t.doubtLeft(doubt), t.doubtOpen, () => UI.byId("btn-words").click())] : [])
+    ];
+    UI.byId("export-checks").replaceChildren(...(alts.length ? [] : [UI.el("li", "", t.altDone)]), ...rows, ...(rows.length ? [UI.el("li", "muted", t.checkNote)] : []));
     this.renderSplit();
     UI.byId("export-dialog").showModal();
   }

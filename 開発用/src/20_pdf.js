@@ -87,12 +87,13 @@ class PdfReader {
   toItem(it, style, view) {
     const m = pdfjsLib.Util.transform(view.transform, it.transform);
     const size = Math.hypot(m[2], m[3]) || Math.hypot(m[0], m[1]) || 1;
+    const wide = (Math.hypot(m[0], m[1]) || size) / size;
     const s = TextTool.fixGlyphs(it.str);
     if (!s.trim()) return null;
     const vertical = !!style?.vertical;
     const turned = !vertical && Math.abs(m[1]) > Math.abs(m[0]) * USER_SETTINGS.layout.tilt;
     const font = this.fontById.get(it.fontName);
-    const base = { s, size, font: font.name, bold: font.bold, vertical, turned, hidden: !!it.invisible, ruby: false };
+    const base = { s, size, font: font.name, bold: font.bold, vertical, turned, hidden: !!it.invisible, ruby: false, wide, pitch: 0 };
     if (vertical) return { ...base, s: s.trim(), x: m[4] - size / 2, y: m[5], w: size, h: it.height || size * s.length, base: m[5] };
     if (turned) {
       const len = it.width || size;
@@ -102,6 +103,7 @@ class PdfReader {
     const chars = [...s];
     const total = chars.reduce((a, c) => a + TextTool.charWidth(c), 0) || 1;
     const unit = (it.width || 0) / total;
+    if (chars.length > 1 && chars.every((c) => TextTool.charWidth(c) === 1)) base.pitch = unit / (size * wide);
     let lead = 0;
     while (lead < chars.length && !chars[lead].trim()) lead++;
     let tail = chars.length;
@@ -182,6 +184,14 @@ class PdfReader {
     for (const it of items.filter((o) => o.ruby && !o.vertical && TextTool.isKatakana(o.s))) {
       if (items.some((o) => o.ruby && !o.vertical && !TextTool.isKatakana(o.s) && Math.abs(o.x - it.x) < cfg.secondShift && it.y > o.y && it.y - o.y < it.size * cfg.secondReach)) it.hidden = true;
     }
+    const shown = items.filter((o) => o.ruby && !o.vertical && !o.hidden);
+    for (const it of shown) {
+      const gap = (a, b) => Math.abs(b.y - a.y - a.h);
+      const over = bases.find((b) => !b.vertical && Rect.spanX(b, it) > 0 && gap(b, it) < it.size * cfg.secondGap);
+      const own = over && TextTool.isKatakana(it.s) && Math.abs(over.x - it.x) < cfg.secondShift;
+      const under = over && !own && bases.some((b) => !b.vertical && Rect.spanX(b, it) > 0 && gap(it, b) < it.size * cfg.secondGap);
+      if (over && !under && shown.some((r) => r !== it && Rect.spanX(r, it) > 0 && gap(r, over) < it.size * cfg.secondGap)) it.hidden = true;
+    }
     return count;
   }
   async renderTo(canvas, n, scale) {
@@ -202,6 +212,52 @@ class PdfReader {
       if (err?.name === "RenderingCancelledException") return 0;
       throw err;
     }
+  }
+  async paintList(n) {
+    const page = await this.doc.getPage(n);
+    page._intentStates.set(PdfReader.HOLD, { operatorList: { lastChunk: true }, renderTasks: new Set([{ completed: Promise.resolve(), cancel() {} }]) });
+    const list = await page.getOperatorList({ intent: "print" });
+    const shapes = new ShapeReader(page.getViewport({ scale: 1 })).read(list, true);
+    const masked = [];
+    const groups = [];
+    list.fnArray.forEach((fn, i) => {
+      if (fn === pdfjsLib.OPS.beginGroup) groups.push(!!list.argsArray[i][0]?.smask);
+      masked[i] = groups.includes(true);
+      if (fn === pdfjsLib.OPS.endGroup) groups.pop();
+    });
+    return { page, list, shapes: shapes.filter((s) => !masked[s.at]) };
+  }
+  static HOLD = "figure-cutter";
+  release({ page }) {
+    page._intentStates.delete(PdfReader.HOLD);
+    page.cleanup();
+  }
+  async renderPart({ page, list }, r, scale, drop) {
+    const viewport = page.getViewport({ scale, offsetX: -r.x * scale, offsetY: -r.y * scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(r.w * scale));
+    canvas.height = Math.max(1, Math.round(r.h * scale));
+    const task = page.render({ canvasContext: canvas.getContext("2d"), viewport, intent: "print" });
+    if (drop.size) for (const state of page._intentStates.values()) for (const job of state.renderTasks || []) if (job.task === task) job.operatorList = PdfReader.without(list, drop);
+    await task.promise;
+    return canvas;
+  }
+  static without(list, drop) {
+    const { OPS } = pdfjsLib;
+    const out = { fnArray: [], argsArray: [], lastChunk: true, separateAnnots: list.separateAnnots };
+    const add = (fn, args) => { out.fnArray.push(fn); out.argsArray.push(args); };
+    let mode = 0;
+    const modes = [];
+    list.fnArray.forEach((fn, i) => {
+      const args = list.argsArray[i];
+      if (fn === OPS.save || fn === OPS.paintFormXObjectBegin || fn === OPS.beginGroup) modes.push(mode);
+      if (fn === OPS.restore || fn === OPS.paintFormXObjectEnd || fn === OPS.endGroup) mode = modes.pop() ?? 0;
+      if (fn === OPS.setTextRenderingMode) mode = args[0];
+      if (!drop.has(i)) add(fn, args);
+      else if (fn === OPS.showText || fn === OPS.showSpacedText) { add(OPS.setTextRenderingMode, [3]); add(fn, args); add(OPS.setTextRenderingMode, [mode]); }
+      else if ([OPS.fill, OPS.eoFill, OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke].includes(fn)) add(OPS.endPath, null);
+    });
+    return out;
   }
   destroy() {
     this.close();
@@ -224,19 +280,20 @@ class ShapeReader {
     const y = Math.min(...ys);
     return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
   }
-  read(list) {
+  read(list, texts = false) {
     const OPS = pdfjsLib.OPS;
     const T = pdfjsLib.Util.transform;
     const page = { x: 0, y: 0, w: this.view.width, h: this.view.height };
-    let s = { m: this.base, clip: page, fill: "#000000", stroke: "#000000", line: 1, alpha: 1 };
+    let s = { m: this.base, clip: page, fill: "#000000", stroke: "#000000", line: 1, alpha: 1, t: ShapeReader.TEXT };
     const stack = [];
     const out = [];
+    let now = 0;
     let path = null;
     let clipNext = false;
     const push = (kind, rect, extra) => {
       const pad = kind === "stroke" ? 0.01 : 0;
       const r = Rect.intersect({ x: rect.x - pad, y: rect.y - pad, w: rect.w + pad * 2, h: rect.h + pad * 2 }, s.clip);
-      if (r) out.push({ kind, ...r, ...extra });
+      if (r) out.push({ kind, ...r, at: now, ...extra });
     };
     const done = () => {
       if (clipNext && path) s = { ...s, clip: Rect.intersect(path.rect, s.clip) || { x: 0, y: 0, w: 0, h: 0 } };
@@ -255,6 +312,8 @@ class ShapeReader {
     const image = () => push("image", ShapeReader.box(s.m, 0, 0, 1, 1));
     for (let i = 0; i < list.fnArray.length; i++) {
       const a = list.argsArray[i];
+      now = i;
+      if (texts) s = this.text(list.fnArray[i], a, s, push);
       switch (list.fnArray[i]) {
         case OPS.save: stack.push(s); break;
         case OPS.restore: s = stack.pop() || s; break;
@@ -283,6 +342,36 @@ class ShapeReader {
       }
     }
     return out;
+  }
+  static TEXT = { size: 1, m: [1, 0, 0, 1, 0, 0], x: 0, y: 0, lx: 0, ly: 0, lead: 0, gap: 0, word: 0, wide: 1, rise: 0 };
+  text(fn, a, s, push) {
+    const OPS = pdfjsLib.OPS;
+    const { t } = s;
+    const set = (v) => ({ ...s, t: { ...t, ...v } });
+    const move = (x, y, v) => set({ ...v, x: t.lx + x, y: t.ly + y, lx: t.lx + x, ly: t.ly + y });
+    switch (fn) {
+      case OPS.beginText: return set({ m: ShapeReader.TEXT.m, x: 0, y: 0, lx: 0, ly: 0 });
+      case OPS.setFont: return set({ size: a[1] });
+      case OPS.setTextMatrix: return set({ m: [...a], x: 0, y: 0, lx: 0, ly: 0 });
+      case OPS.moveText: return move(a[0], a[1]);
+      case OPS.setLeadingMoveText: return move(a[0], a[1], { lead: a[1] });
+      case OPS.setLeading: return set({ lead: -a[0] });
+      case OPS.nextLine: return move(0, t.lead);
+      case OPS.setCharSpacing: return set({ gap: a[0] });
+      case OPS.setWordSpacing: return set({ word: a[0] });
+      case OPS.setHScale: return set({ wide: a[0] / 100 });
+      case OPS.setTextRise: return set({ rise: a[0] });
+      case OPS.showText: case OPS.showSpacedText: {
+        const tall = a[0].some((g) => g?.vmetric);
+        const run = a[0].reduce((n, g) => n + (typeof g === "number" ? (-g * t.size) / 1000 : ((tall ? -Math.abs(g.vmetric?.[0] || g.width) : g.width) * t.size) / 1000 + (tall ? -1 : 1) * (t.gap + (g.isSpace ? t.word : 0))), 0);
+        const [dx, dy] = tall ? [0, run] : [run * t.wide, 0];
+        const [wx, wy] = tall ? [t.size / 2, 0] : [0, t.size * USER_SETTINGS.layout.ascent];
+        const m = pdfjsLib.Util.transform(s.m, t.m);
+        push("text", ShapeReader.box(m, t.x - (tall ? wx : 0), t.y + t.rise, t.x + dx + wx, t.y + t.rise + dy + wy), { s: a[0].map((g) => g?.unicode ?? "").join("").trim() });
+        return set({ x: t.x + dx, y: t.y + dy });
+      }
+      default: return s;
+    }
   }
   path([ops, c], m, prev) {
     const OPS = pdfjsLib.OPS;

@@ -11,16 +11,16 @@
 <body>
 <header class="topbar">
 <h1>ReflowBook</h1>
-<nav class="steps" id="steps" aria-label="作業の段階"><button id="step-open" type="button"><span class="step-no">1</span><span class="step-name">読み込み</span></button><button id="step-edit" type="button"><span class="step-no">2</span><span class="step-name">編集</span></button><button id="btn-preview" type="button"><span class="step-no">3</span><span class="step-name">プレビュー</span></button></nav>
-<input id="doc-title" type="text" aria-label="教材の題名" title="教材の題名" data-edit hidden>
+<nav class="steps" id="steps" aria-label="作業の段階"><button id="step-open" type="button" title="読み込み"><span class="step-no">1</span><span class="step-name">読み込み</span></button><button id="step-edit" type="button" title="編集"><span class="step-no">2</span><span class="step-name">編集</span></button><button id="btn-preview" type="button" title="プレビュー（Ctrl+P）"><span class="step-no">3</span><span class="step-name">プレビュー</span></button></nav>
+<label class="doc-title" title="書き出すHTMLの題名とファイル名になります" data-edit hidden><span>題名</span><input id="doc-title" type="text"></label>
 <span id="save-state" class="muted" data-edit hidden></span>
 <span class="spacer"></span>
 <button id="btn-undo" type="button" class="edit-only" title="Ctrl+Z" data-edit hidden>元に戻す</button>
-<button id="btn-redo" type="button" class="edit-only" title="Ctrl+Y" data-edit hidden>やり直す</button>
+<button id="btn-redo" type="button" class="edit-only" title="Ctrl+Y / Ctrl+Shift+Z" data-edit hidden>やり直す</button>
 <button id="btn-words" type="button" class="edit-only" data-edit hidden>読みの一覧</button>
 <button id="btn-open" type="button" class="edit-only" data-edit hidden>別のファイルを開く</button>
 <button id="btn-help" type="button">使い方</button>
-<button id="btn-export" type="button" class="primary" data-edit hidden>HTMLを書き出す</button>
+<button id="btn-export" type="button" class="primary" title="Ctrl+S" data-edit hidden>HTMLを書き出す</button>
 </header>
 <p id="notice" role="status" hidden></p>
 <main id="view-start">
@@ -37,16 +37,20 @@
 <section class="pane" id="pane-page" aria-label="元の紙面">
 <div class="area-bar"><span class="area-title">元の紙面</span><button id="btn-add-figure" type="button">範囲を選んで図を足す</button><span class="spacer"></span><label class="switch" title="紙面に重ねた、番号と色の枠を出したり消したりします"><input id="show-marks" type="checkbox" checked>番号と枠</label><button id="pop-page" type="button">別ウィンドウで開く</button></div>
 <div class="zoom" id="zoom" role="group" aria-label="紙面の拡大と縮小"><button id="zoom-out" type="button" aria-label="縮小">−</button><input id="zoom-range" type="range" step="5" aria-label="紙面の大きさ"><button id="zoom-in" type="button" aria-label="拡大">＋</button><output id="zoom-value"></output><button id="fit-whole" type="button">全体表示</button></div>
+<div id="style-bar" role="group" aria-label="書式ごとの一括変更">
+<div class="style-row"><span class="tool-name">書式</span><span id="style-name"></span><span id="style-count"></span><label class="check" title="オンの間は、字間や文字の幅だけが違うものも、同じ書式として扱います"><input id="style-loose" type="checkbox">詰め・長体・平体を無視</label><button id="btn-styles" type="button">書式の一覧</button></div>
+<div class="style-row"><span class="tool-name">すべて変える</span><button type="button" data-to="heading1">見出し大にする</button><button type="button" data-to="heading2">見出し中にする</button><button type="button" data-to="heading3">見出し小にする</button><button type="button" data-to="para">本文にする</button><button type="button" data-to="note">側注にする</button></div>
+</div>
 <p id="draw-note" role="status" hidden></p>
 <div class="view" id="page-view"></div>
 </section>
 <div class="splitter" id="main-splitter" role="separator" tabindex="0" title="ドラッグで左右の幅を変える（ダブルクリックで元に戻す）"></div>
 <section class="pane" id="pane-list" aria-label="読む順番と内容">
-<div class="area-bar"><span class="area-title">上から読む順番</span><button id="btn-add-text" type="button">文章を足す</button><span class="spacer"></span><label class="switch"><input id="show-readings" type="checkbox">漢字の読み</label><button id="pop-list" type="button">別ウィンドウで開く</button></div>
+<div class="area-bar"><span class="area-title">上から読む順番</span><button id="btn-add-text" type="button">文章を足す</button><span class="spacer"></span><label class="switch" title="側注・図・表・囲み記事を除いて、見出しと本文だけにする"><input id="body-only" type="checkbox">本文のみ</label><label class="switch" title="すべての漢字にルビを付ける。オフにすると、PDFにあったルビと手で付けたルビだけになる"><input id="all-ruby" type="checkbox">総ルビにする</label><button id="pop-list" type="button">別ウィンドウで開く</button></div>
 <div id="list-tools" role="toolbar" aria-label="選んだブロックの編集">
-<div class="tool-row"><span class="tool-name">ブロック</span><span id="tool-no" class="badge"></span><select id="tool-type" aria-label="種類" title="種類を変える"></select></div>
-<div class="tool-row" data-for="text"><span class="tool-name">文章</span><button type="button" data-act="bold" title="選んだ文字を太字にする、または太字をやめる（Ctrl+B）">太字</button><button type="button" data-act="ruby" title="選んだ漢字にルビを付ける">ルビ</button><button type="button" data-act="split" title="カーソルの位置で、2つのブロックに分ける">カーソルの位置で分ける</button></div>
-<div class="tool-row" data-for="figure"><span class="tool-name">図</span><button type="button" data-act="recut" title="紙面の上で、図にする範囲をドラッグし直す">範囲を選び直す</button></div>
+<div class="tool-row" data-for="group"><span class="tool-name" id="group-note"></span><button type="button" data-act="group-up" title="Alt+↑">↑ まとめて上へ</button><button type="button" data-act="group-down" title="Alt+↓">↓ まとめて下へ</button><button type="button" data-act="group-off" title="Esc">選ぶのをやめる</button></div>
+<div class="tool-row" data-for="text"><span class="tool-name">文章</span><button type="button" data-act="bold" title="選んだ文字を太字にする、または太字をやめる（Ctrl+B）">太字</button><button type="button" data-act="ruby" title="選んだ漢字にルビを付ける（Alt+R）">ルビ</button><button type="button" data-act="split" title="カーソルの位置で、2つのブロックに分ける（Alt+Enter）">カーソルの位置で分ける</button></div>
+<div class="tool-row" data-for="figure"><span class="tool-name">図</span><button type="button" data-act="recut" title="紙面の上で、図にする範囲をドラッグし直す">範囲を選び直す</button><button type="button" data-act="whole" title="写真や図に重なっている文字を、画像に入れるかどうかを切り替える"></button></div>
 <div class="tool-row" data-for="table"><span class="tool-name">表</span><button type="button" data-act="head-row" title="1行目を見出しにする、または見出しをやめる">1行目の見出しを切り替える</button><button type="button" data-act="to-image" title="表を1枚の画像として出す">図に変える</button></div>
 </div>
 <div class="view" id="list-view"></div>
@@ -57,17 +61,22 @@
 <div id="drop-cover" hidden><p>ここにドロップして開く</p></div>
 <dialog id="help-dialog" aria-labelledby="help-title"><div class="dlg-head"><h2 id="help-title">使い方</h2><button type="button" data-close>閉じる</button></div><div class="dlg-body help">
 <h3>編集の進め方</h3>
-<ol><li>左の紙面か右の一覧で、直したいブロックを選びます。番号が読む順番です。</li><li>文章は枠線のある欄で直します。灰色の欄には、ルビや太字を付けた仕上がりがすぐに出ます。順番は、カードの右上のボタンか、カードの上の部分のドラッグで変えます。種類、太字、ルビは、一覧の上で変えます。</li><li>「プレビュー」で確かめ、「HTMLを書き出す」を押します。</li></ol>
+<ol><li>左の紙面か右の一覧で、直したいブロックを選びます。番号が読む順番です。</li><li>文章は枠線のある欄で直します。そのすぐ下に、ルビや太字を付けた仕上がりが出ます。順番は、カードの右端のボタンか、カードの上の部分のドラッグで変えます。種類は番号の横で、太字とルビは一覧の上で変えます。</li><li>紙面の文字をクリックすると、紙面の上に書式が出ます。「見出し大にする」などを押すと、同じ書式のブロックの種類がまとめて変わります。「書式の一覧」では、PDFで使われている書式と、いまの扱いを一度に見て直せます。</li><li>隣り合うブロックは、左上のチェックでまとめて選び、一緒に動かせます。</li><li>「プレビュー」で確かめ、「HTMLを書き出す」を押します。直したい所が見つかったら、そこを表示したまま「編集に戻る」を押すと、同じ所が編集画面で開きます。</li></ol>
 <h3>ことばの意味</h3>
-<dl><dt>側注</dt><dd>本文の横や下にある、用語解説や補足です。青い枠に入れて表示します。</dd><dt>囲み記事</dt><dd>コラムや史料など、本文と分けて枠で囲んで表示するまとまりです。続けて別の囲み記事にするときは、「ここから別の囲み」を押します。</dd><dt>隠した内容</dt><dd>柱やページ番号など、HTMLに出さないものです。一覧のいちばん下から戻せます。</dd></dl>
+<dl><dt>側注</dt><dd>本文の横や下にある、用語解説や補足です。青い枠に入れて表示します。</dd><dt>囲み記事</dt><dd>コラムや史料など、本文と分けて枠で囲んで表示するまとまりです。続けて別の囲み記事にするときは、「ここから別の囲み」を押します。</dd><dt>本文のみ</dt><dd>オンにすると、見出しと本文だけを出します。側注や図は消えず、オフにすると戻ります。</dd><dt>総ルビにする</dt><dd>オンにすると、すべての漢字にルビが付きます。ことばをクリックすると、読みを直せます。</dd><dt>隠した内容</dt><dd>柱やページ番号など、HTMLに出さないものです。一覧のいちばん下から戻せます。</dd></dl>
 <h3>文章の中の記号</h3>
 <dl><dt><code>**太字**</code></dt><dd>太字</dd><dt><code>｜漢字《かんじ》</code></dt><dd>ルビ</dd><dt><code>｜市場《=いちば》</code></dt><dd>読みだけを決める（ルビは出ない）</dd><dt><code>^1^</code></dt><dd>小さな上付き文字</dd></dl>
-<h3>キー操作</h3>
-<dl><dt>Enter</dt><dd>ブロックを分けずに、文章の途中で改行する</dd><dt>Alt + ↑ / ↓</dt><dd>選んだブロックを上下に動かす</dd><dt>Ctrl + B</dt><dd>選んだ文字を太字にする</dd><dt>Ctrl + Z / Ctrl + Y</dt><dd>元に戻す / やり直す</dd><dt>Esc</dt><dd>選ぶのをやめる</dd></dl>
+<h3>キー操作：選ぶ・動かす</h3>
+<dl><dt>↑ / ↓</dt><dd>前後のブロックを選ぶ</dd><dt>Shift + ↑ / ↓</dt><dd>ブロックをまとめて選ぶ（文章の欄では Alt + Shift + ↑ / ↓）</dd><dt>Shift + クリック</dt><dd>カードの上の部分を押すと、そこまでをまとめて選ぶ</dd><dt>Ctrl + A</dt><dd>ページのブロックをすべて選ぶ</dd><dt>Alt + ↑ / ↓</dt><dd>選んだブロックを上下に動かす</dd><dt>Esc</dt><dd>選ぶのをやめる</dd><dt>Alt + PageUp / PageDown</dt><dd>前後のページを開く</dd></dl>
+<h3>キー操作：直す</h3>
+<dl><dt>Ctrl + Z</dt><dd>元に戻す</dd><dt>Ctrl + Y / Ctrl + Shift + Z</dt><dd>やり直す</dd><dt>Enter</dt><dd>選んだブロックの文章を直し始める。文章の欄の中では改行する</dd><dt>Alt + 1 / 2 / 3</dt><dd>見出しの大 / 中 / 小にする</dd><dt>Alt + 4 / 5</dt><dd>本文 / 側注にする</dd><dt>Ctrl + B</dt><dd>選んだ文字を太字にする</dd><dt>Alt + R</dt><dd>選んだ漢字にルビを付ける</dd><dt>Alt + Enter</dt><dd>カーソルの位置で分ける</dd><dt>Alt + J</dt><dd>前のブロックとつなぐ</dd><dt>Alt + K</dt><dd>囲み記事に入れる、または出す</dd><dt>Alt + L</dt><dd>別の囲みに分ける、または前の囲みとつなぐ</dd><dt>Delete</dt><dd>隠す（文章の欄の外で）</dd></dl>
+<h3>キー操作：確かめる・書き出す</h3>
+<dl><dt>Ctrl + P</dt><dd>プレビューを開く（Escで編集に戻る）</dd><dt>Ctrl + S</dt><dd>HTMLを書き出す</dd></dl>
 </div></dialog>
 <dialog id="range-dialog" aria-labelledby="range-title"><form method="dialog"><div class="dlg-head"><h2 id="range-title">変換するページ</h2></div><div class="dlg-body"><p id="range-note"></p><div class="range"><input id="range-from" type="number" min="1" aria-label="最初のページ"><span>から</span><input id="range-to" type="number" min="1" aria-label="最後のページ"><span>まで</span></div><p id="range-error" role="alert"></p></div><div class="dialog-foot"><button type="button" data-close>やめる</button><button class="primary" value="ok">変換する</button></div></form></dialog>
 <dialog id="token-dialog" aria-labelledby="token-title"><form id="token-form" method="dialog"><div class="dlg-head"><h2 id="token-title"></h2></div><div class="dlg-body"><input id="token-reading" type="text" aria-label="読み" autocomplete="off"></div><div class="dialog-foot"><button type="button" data-close>やめる</button><button value="one">ここだけ直す</button><button class="primary" value="all">同じことばをすべて直す</button></div></form></dialog>
-<dialog id="word-dialog" aria-labelledby="word-title"><div class="dlg-head"><h2 id="word-title">読みの一覧</h2><select id="word-filter" aria-label="表示することば"><option value="check">注意が必要なことば</option><option value="all">すべて</option><option value="fixed">直したことば</option></select><input id="word-search" type="search" placeholder="ことばや読みで探す" aria-label="ことばや読みで探す"><span id="word-count" class="bar-label"></span><span class="spacer"></span><button type="button" data-close>閉じる</button></div><p class="dlg-note">ここで直すと、同じことばの読みがすべて変わります。1か所だけ直すときは、例文を選んで移動し、「漢字の読み」を表示して直します。</p><div class="word-scroll"><table><thead><tr><th>ことば</th><th>読み</th><th>回数</th><th>例文</th></tr></thead><tbody id="word-body"></tbody></table><p id="word-note" class="dlg-note"></p></div></dialog>
+<dialog id="style-dialog" aria-labelledby="style-title"><div class="dlg-head"><h2 id="style-title">書式の一覧</h2><span id="style-total" class="bar-label"></span><span class="spacer"></span><label class="check"><input id="list-loose" type="checkbox">詰め・長体・平体を無視</label><button type="button" data-close>閉じる</button></div><p class="dlg-note">「いまの扱い」を変えると、同じ書式のブロックが全ページまとめて変わります。図・表の中の文字、説明文、隠した内容は数えていません。</p><div class="word-scroll"><table><thead><tr><th>書式</th><th>最初に出てくる文章</th><th>数</th><th>いまの扱い</th><th>判定</th></tr></thead><tbody id="style-body"></tbody></table><p id="style-none" class="dlg-note" hidden>書式の記録がありません。元のPDFから変換し直すと、ここに出ます。</p></div></dialog>
+<dialog id="word-dialog" aria-labelledby="word-title"><div class="dlg-head"><h2 id="word-title">読みの一覧</h2><select id="word-filter" aria-label="表示することば"><option value="check">注意が必要なことば</option><option value="all">すべて</option><option value="fixed">直したことば</option></select><input id="word-search" type="search" placeholder="ことばや読みで探す" aria-label="ことばや読みで探す"><span id="word-count" class="bar-label"></span><span class="spacer"></span><button type="button" data-close>閉じる</button></div><p class="dlg-note">ここで直すと、同じことばの読みがすべて変わります。1か所だけ直すときは、例文を選んで移動し、「総ルビにする」をオンにして、ことばをクリックします。</p><form id="word-add"><span class="tool-name">ことばを登録</span><input id="word-new" type="text" placeholder="住宅不足" aria-label="登録することば" autocomplete="off"><input id="word-new-reading" type="text" placeholder="じゅうたくぶそく" aria-label="登録する読み" autocomplete="off"><button class="small">登録する</button><span id="word-new-note" class="muted" role="status"></span></form><div class="word-scroll"><table><thead><tr><th>ことば</th><th>読み</th><th>回数</th><th>例文</th></tr></thead><tbody id="word-body"></tbody></table><p id="word-note" class="dlg-note"></p></div></dialog>
 <dialog id="preview-dialog" aria-labelledby="preview-title"><div class="area-bar"><h2 id="preview-title" class="area-title" style="margin:0;font-size:inherit">プレビュー</h2><span class="spacer"></span><div class="seg" id="preview-side" role="group" aria-label="並べ方"><button type="button" data-side="off">プレビューだけ</button><button type="button" data-side="on">紙面と並べる</button></div><span class="bar-label">画面の幅</span><div class="seg" id="preview-width" role="group" aria-label="画面の幅"><button type="button" data-width="full" aria-pressed="true">画面いっぱい</button><button type="button" data-width="tablet" aria-pressed="false">タブレット</button><button type="button" data-width="phone" aria-pressed="false">スマホ</button></div><button id="preview-close" type="button">編集に戻る</button></div><div id="preview-body"><div id="preview-page"></div><div class="splitter" id="preview-splitter" role="separator" tabindex="0" title="ドラッグで左右の幅を変える（ダブルクリックで元に戻す）"></div><div id="preview-area"><iframe id="preview-frame" title="出力するHTMLのプレビュー" style="width:100%"></iframe></div></div></dialog>
 <dialog id="export-dialog" aria-labelledby="export-title"><div class="dlg-head"><h2 id="export-title">HTMLを書き出す</h2></div><div class="dlg-body"><ul id="export-checks"></ul><label class="field"><span>分け方</span><select id="export-split"><option value="0">1つのHTMLにまとめる</option><option value="1">見出し（大）ごとに分ける</option><option value="2">見出し（中）ごとに分ける</option></select></label><p id="export-count" class="muted" style="margin:6px 0 0"></p></div><form method="dialog" class="dialog-foot"><button type="button" data-close>やめる</button><button id="export-run" type="button" class="primary">書き出す</button></form></dialog>
 <template id="viewer-bar">

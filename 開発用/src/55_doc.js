@@ -15,7 +15,8 @@ class BookDoc {
       seq: blocks.length,
       blocks: blocks.map((b) => {
         const out = { id: `k${++seq}`, type: b.type, page: b.regions[0].p, regions: b.regions };
-        for (const k of ["level", "text", "ref", "box", "hidden", "role", "caption", "alt", "inner", "rows"]) if (b[k] !== undefined && b[k] !== "" && b[k] !== false) out[k] = b[k];
+        for (const k of ["level", "text", "ref", "box", "hidden", "near", "marks", "style", "role", "caption", "alt", "inner", "rows"]) if (b[k] !== undefined && b[k] !== "" && b[k] !== false && !(k === "marks" && b.type !== "figure")) out[k] = b[k];
+        if (BookDoc.kindOf(b)) out.auto = BookDoc.kindOf(b);
         return out;
       })
     };
@@ -26,13 +27,18 @@ class BookDoc {
     if (raw.version > USER_SETTINGS.formatVersion) throw new Error(t.errNewer);
     const str = (v) => (typeof v === "string" ? v : "");
     const num = (v) => (Number.isFinite(v) ? v : 0);
+    const spots = (list) => (Array.isArray(list) ? list : []).map((r) => ({ p: num(r.p), x: num(r.x), y: num(r.y), w: num(r.w), h: num(r.h) }));
     const ids = new Set();
     let seq = num(raw.seq);
     const blocks = raw.blocks.filter((b) => b && BookDoc.TYPES.includes(b.type)).map((b) => {
       let id = /^[\w-]+$/.test(b.id) ? b.id : `k${++seq}`;
       while (ids.has(id)) id = `k${++seq}`;
       ids.add(id);
-      const out = { id, type: b.type, page: num(b.page), regions: (Array.isArray(b.regions) ? b.regions : []).map((r) => ({ p: num(r.p), x: num(r.x), y: num(r.y), w: num(r.w), h: num(r.h) })) };
+      const out = { id, type: b.type, page: num(b.page), regions: spots(b.regions) };
+      for (const k of ["near", "marks"]) if (spots(b[k]).length) out[k] = spots(b[k]);
+      if (b.whole) out.whole = true;
+      if (b.style && str(b.style.font)) out.style = { font: b.style.font, size: num(b.style.size), wide: num(b.style.wide), track: num(b.style.track) };
+      if (USER_SETTINGS.editor.textTypes.includes(b.auto)) out.auto = b.auto;
       if (b.type === "heading") out.level = Math.min(3, Math.max(1, num(b.level) || 3));
       for (const k of ["text", "ref", "role", "caption", "alt", "inner"]) if (str(b[k])) out[k] = b[k];
       if (/^[\w-]+$/.test(str(b.box))) out.box = b.box;
@@ -47,8 +53,22 @@ class BookDoc {
     return {
       format: raw.format, version: USER_SETTINGS.formatVersion, title: str(raw.title), created: str(raw.created),
       source: { name: str(s.name), fingerprint: str(s.fingerprint), from: num(s.from) || 1, count: num(s.count) },
-      labels: (Array.isArray(raw.labels) ? raw.labels : []).map(str), words, seq, blocks
+      labels: (Array.isArray(raw.labels) ? raw.labels : []).map(str), words, seq, blocks,
+      ...(raw.allRuby ? { allRuby: true } : {}), ...(raw.bodyOnly ? { bodyOnly: true } : {})
     };
+  }
+  static left(doc, b) {
+    return !!doc.bodyOnly && !b.hidden && (!/^(heading|para)$/.test(b.type) || !!b.box);
+  }
+  static seen(doc, b) {
+    return !b.hidden && !BookDoc.left(doc, b);
+  }
+  static kindOf(b) {
+    const kind = b.type === "heading" ? `heading${b.level}` : b.type;
+    return USER_SETTINGS.editor.textTypes.includes(kind) ? kind : "";
+  }
+  static sameStyle(a, b, loose) {
+    return !!a && !!b && a.font === b.font && a.size === b.size && (loose || (a.wide === b.wide && a.track === b.track));
   }
   static texts(b) {
     if (b.type === "table") return [b.caption, ...b.rows.flat().map((c) => c.t)].filter(Boolean);
@@ -88,9 +108,10 @@ class HtmlExporter {
       }
       return out;
     };
-    const paint = ({ r, t }, skipBold) => {
-      let h = esc(t);
-      if (r.r && !r.silent && t === r.t) h = `<ruby>${h}<rp>（</rp><rt>${esc(r.r)}</rt><rp>）</rp></ruby>`;
+    const ruby = (t, y) => `<ruby>${esc(t)}<rp>（</rp><rt>${esc(y)}</rt><rp>）</rp></ruby>`;
+    const paint = ({ r, t, full }, skipBold) => {
+      let h = full ? full.map((x) => (x.r ? ruby(x.t, x.r) : esc(x.t))).join("") : esc(t);
+      if (r.r && !r.silent && t === r.t) h = ruby(t, r.r);
       if (r.sup) h = /[A-Za-z]$/.test(runs[runs.indexOf(r) - 1]?.t || "") || (r.t !== USER_SETTINGS.termMark && TextTool.hasKanji(r.t)) ? `<sup>${h}</sup>` : `<sup class="mk${r.t.startsWith(t) ? " from" : ""}${r.t.endsWith(t) ? " to" : ""}">${h}</sup>`;
       return r.b && !skipBold ? `<b>${h}</b>` : h;
     };
@@ -101,17 +122,25 @@ class HtmlExporter {
       if (last && run.r && !run.silent && last.runs.includes(run)) { last.end = t.end; last.r += t.r || t.s; last.runs.push(chars[t.end - 1].r); }
       else joinTokens.push({ ...t, runs: [run, chars[t.end - 1].r] });
     }
+    const forced = joinTokens.map((t) => t.src === "ruby" || t.src === "user" || t.sure || (doc.allRuby && TextTool.hasKanji(t.s)));
+    const tied = (i) => !!joinTokens[i] && !joinTokens[i].g && [joinTokens[i - 1], joinTokens[i]].every((t) => t && t.r && !t.sup && TextTool.hasKanji(t.s));
+    joinTokens.forEach((t, i) => { if (forced[i - 1] && tied(i)) forced[i] = true; });
+    for (let i = joinTokens.length - 2; i >= 0; i--) if (forced[i + 1] && tied(i + 1)) forced[i] = true;
     let html = "";
     let open = false;
     let closing = false;
     let terms = 0;
-    for (const t of joinTokens) {
+    for (const [at, t] of joinTokens.entries()) {
       const s = chars.slice(t.start, t.end).map((x) => x.c).join("");
+      const mark = chars.slice(t.start, t.end).every((x) => x.r.sup);
+      if (doc.bodyOnly && mark && s === USER_SETTINGS.termMark) { terms++; continue; }
+      if (doc.bodyOnly && refs?.out.has(refs.get(s)) && (mark || (!/^[0-9]/.test(s) && !refs.raised.has(s)))) continue;
       if (closing && !/^[」』）)〉》】］”。！？!?]+$/.test(s)) { html += "</span>"; open = closing = false; }
       if (s === "\n") { html += open ? "</span><br>" : "<br>"; open = closing = false; continue; }
       if (!open) { html += '<span class="s">'; open = true; }
       if (t.g) html += '<i class="g"></i>';
       const parts = segs(t.start, t.end);
+      if (doc.allRuby && t.r && !mark) TextTool.placeRuby(parts, t.r);
       const bold = parts.every((x) => x.r.b);
       const body = parts.map((x) => paint(x, bold)).join("");
       let h = body;
@@ -121,10 +150,10 @@ class HtmlExporter {
       if (ref) {
         const first = refs.anchors.has(ref) ? "" : ` id="r-${ref}"`;
         refs.anchors.add(ref);
-        const kana = t.r && t.r !== s && !USER_SETTINGS.markGlyph.test(s) ? `<span class="w" data-y="${esc(t.r)}">${esc(s)}</span>` : esc(s);
+        const kana = t.r && t.r !== s && !USER_SETTINGS.markGlyph.test(s) ? `<span class="w" data-y="${esc(t.r)}"${forced[at] ? ' data-f="1"' : ""}>${esc(s)}</span>` : esc(s);
         h = `<a class="ref tag${USER_SETTINGS.markGlyph.test(s) ? " glyph" : ""}"${first} href="#${ref}">${kana}</a>`;
       }
-      else if (t.r && t.r !== s) h = `<span class="w" data-y="${esc(t.r)}"${t.src === "ruby" || t.src === "user" ? ' data-f="1"' : ""}>${body}</span>`;
+      else if (t.r && t.r !== s) h = `<span class="w" data-y="${esc(t.r)}"${forced[at] ? ' data-f="1"' : ""}>${body}</span>`;
       else if (/^[、。，．]+$/.test(s)) h = `<span class="p">${body}</span>`;
       html += bold ? `<b>${h}</b>` : h;
       if (/[。！？!?]$/.test(s)) closing = true;
@@ -135,26 +164,25 @@ class HtmlExporter {
     const found = links.tags.get(b.id);
     if (!found) return null;
     const { label, rest, linked } = found;
-    const body = this.inline(label, doc).replace(/^<span class="s">|<\/span>$/g, "");
+    const body = this.inline(label, { ...doc, allRuby: false }).replace(/^<span class="s">|<\/span>$/g, "");
     const kind = USER_SETTINGS.markGlyph.test(label) ? " glyph" : "";
     const html = linked ? `<a class="tag${kind}" href="#r-${b.id}" title="${USER_SETTINGS.text.outBack}">${body}</a>` : `<span class="tag plain${kind}">${body}</span>`;
-    const back = linked ? `<a class="back" href="#r-${b.id}">${this.inline(USER_SETTINGS.text.outBack, doc).replace('<span class="s">', "<span>")}</a>` : "";
-    return { rest, back, put: (text) => text.replace('<span class="s">', `<span class="s">${html}`) };
+    return { rest, put: (text) => text.replace('<span class="s">', `<span class="s">${html}`) };
   }
   block(b, doc, assets, links) {
     const esc = TextTool.escape;
     const t = (x) => this.inline(x, doc, links.refs.get(b.id));
-    const { rest: own, back = "", put = (x) => x } = this.tag(b, doc, links) || {};
+    const { rest: own, put = (x) => x } = this.tag(b, doc, links) || {};
     if (b.type === "heading") return `<h${b.level + 1} id="${b.id}">${t(b.text)}</h${b.level + 1}>`;
-    if (b.type === "para") return `<p id="${b.id}">${put(t(own ?? b.text))}${back}</p>`;
+    if (b.type === "para") return `<p id="${b.id}">${put(t(own ?? b.text))}</p>`;
     if (b.type === "note") {
       if (links.heads.has(b.id)) return `<span id="${b.id}"></span>`;
       const text = own ?? b.text;
       const [, lead, rest] = USER_SETTINGS.termLead.exec(text) || [];
-      const inner = lead ? `<p class="lead">${put(t(lead))}</p><p>${t(rest)}${back}</p>` : `<p>${put(t(text))}${back}</p>`;
+      const inner = lead ? `<p class="lead">${put(t(lead))}</p><p>${t(rest)}</p>` : `<p>${put(t(text))}</p>`;
       return `<aside class="note" id="${b.id}">${inner}</aside>`;
     }
-    const caption = b.caption ? `<figcaption>${put(t(own ?? b.caption))}${back}</figcaption>` : "";
+    const caption = b.caption ? `<figcaption>${put(t(own ?? b.caption))}</figcaption>` : "";
     if (b.type === "table") {
       const rows = b.rows.map((r) => `<tr>${r.map((c) => {
         const tag = c.h ? "th" : "td";
@@ -178,15 +206,15 @@ class HtmlExporter {
     const plain = Markup.plain(rest).trim();
     return !plain || /^[\s0-9]+$/.test(plain) || (!m[5] && USER_SETTINGS.markInside.test(rest)) ? null : { label, rest };
   }
-  static linkNotes(blocks) {
+  static linkNotes(blocks, out = new Set()) {
     const { termMark, termTitle, termLead, termReach } = USER_SETTINGS;
-    const links = { refs: new Map(), tags: new Map(), heads: new Set() };
+    const links = { refs: new Map(), tags: new Map(), heads: new Set(), out };
     const anchors = new Set();
     const pageOf = (b) => b.regions[0]?.p ?? b.page;
     const paras = blocks.filter((b) => b.type === "para");
     const raised = new Set(paras.flatMap((b) => [...b.text.matchAll(/\^([^^\n]{1,20})\^/g)].map((m) => m[1])));
     const connect = (para, key, id) => {
-      const map = links.refs.get(para.id) || links.refs.set(para.id, Object.assign(new Map(), { raised, anchors })).get(para.id);
+      const map = links.refs.get(para.id) || links.refs.set(para.id, Object.assign(new Map(), { raised, anchors, out: links.out })).get(para.id);
       if (map.has(key)) return false;
       map.set(key, id);
       return true;
@@ -220,8 +248,9 @@ class HtmlExporter {
   }
   body(doc, assets) {
     const t = USER_SETTINGS.text;
-    const list = doc.blocks.filter((b) => !b.hidden);
-    const links = HtmlExporter.linkNotes(list);
+    const all = doc.blocks.filter((b) => !b.hidden);
+    const list = all.filter((b) => BookDoc.seen(doc, b));
+    const links = HtmlExporter.linkNotes(all, new Set(all.filter((b) => !list.includes(b)).map((b) => b.id)));
     let html = "";
     let box = "";
     let page = -1;
@@ -239,7 +268,7 @@ class HtmlExporter {
   }
   hiddenAssets(doc, assets) {
     const esc = TextTool.escape;
-    const imgs = doc.blocks.filter((b) => b.hidden && assets.has(b.asset)).map((b) => { const a = assets.get(b.asset); return `<img data-asset="${esc(b.asset)}" src="${esc(a.url)}" width="${a.w}" height="${a.h}" data-show="${Math.round(a.show)}">`; });
+    const imgs = doc.blocks.filter((b) => !BookDoc.seen(doc, b) && assets.has(b.asset)).map((b) => { const a = assets.get(b.asset); return `<img data-asset="${esc(b.asset)}" src="${esc(a.url)}" width="${a.w}" height="${a.h}" data-show="${Math.round(a.show)}">`; });
     return imgs.length ? `<template id="reflow-hidden">${imgs.join("")}</template>\n` : "";
   }
   build(doc, assets) {
@@ -271,7 +300,7 @@ ${this.hiddenAssets(doc, assets)}<script type="application/json" id="reflow-data
     const parts = [];
     let cur = null;
     for (const b of doc.blocks) {
-      if (!cur || (b.type === "heading" && !b.hidden && b.level <= level && cur.blocks.some((x) => !x.hidden))) {
+      if (!cur || (b.type === "heading" && BookDoc.seen(doc, b) && b.level <= level && cur.blocks.some((x) => BookDoc.seen(doc, x)))) {
         const lead = [];
         if (cur) while (cur.blocks.length && cur.blocks[cur.blocks.length - 1].page === b.page && cur.blocks[cur.blocks.length - 1].hidden) lead.unshift(cur.blocks.pop());
         parts.push((cur = { title: b.type === "heading" ? Markup.plain(b.text).replace(/\n/g, " ") : "", blocks: lead }));
